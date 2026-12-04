@@ -1,0 +1,201 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="kerneld.conf" xml:lang="zh_CN">
+
+  <refentryinfo>
+    <title>kerneld.conf</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kerneld.conf</refentrytitle>
+    <manvolnum>5</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kerneld.conf</refname>
+    <refname>kerneld.conf.d</refname>
+    <refpurpose>systemd-kerneld 配置文件</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <para><simplelist>
+      <member><filename>/etc/systemd/kerneld.conf</filename></member>
+      <member><filename>/etc/systemd/kerneld.conf.d/*.conf</filename></member>
+    </simplelist></para>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>描述</title>
+
+    <para>这些文件配置
+    <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>。
+    守护进程在启动时读取主文件，然后按字典序合并
+    <filename>kerneld.conf.d</filename> 目录中的 drop-in 文件。主文件或 drop-in
+    目录缺失不是错误，守护进程也不会创建它们。</para>
+
+    <para>对于标量设置，最后读取的值生效。对于列表设置，主文件和所有 drop-in 文件中的值
+    会追加，并删除重复项。配置仅在启动时读取；重启守护进程以应用更改。</para>
+
+    <para>配置仅用于报告。它控制通知传递以及哪些条件被报告为策略违规。它从不更改内核、
+    引导加载程序或系统状态。</para>
+
+    <para>文件使用简单的节和键语法。节标题写在方括号中。空行以及以
+    <literal>#</literal> 或 <literal>;</literal> 开头的行被忽略。键和值用
+    <literal>=</literal> 分隔。布尔值接受 <literal>1</literal>、<literal>yes</literal>、
+    <literal>true</literal> 或 <literal>on</literal> 表示真，接受
+    <literal>0</literal>、<literal>no</literal>、<literal>false</literal> 或
+    <literal>off</literal> 表示假。无效的布尔值和整数值会被忽略并给出警告。</para>
+
+    <para>环境变量 <varname>SYSTEMD_KERNELD_CONFIG</varname> 覆盖主配置文件路径。其
+    drop-in 目录为 <filename><replaceable>PATH</replaceable>.d</filename>。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>选项</title>
+
+    <refsect2>
+      <title>[Notify] 小节</title>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>Enabled=</varname></term>
+          <listitem><para>控制是否传递通知。默认值为 <literal>yes</literal>。设置为
+          <literal>no</literal> 时，守护进程不发送 wall 通知。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>AllUsers=</varname></term>
+          <listitem><para>为真时，通知所有已登录用户，但
+          <varname>ExcludeUsers=</varname> 中列出的用户除外。为假时，仅通知
+          <varname>IncludeUsers=</varname> 中列出的用户。默认值为
+          <literal>yes</literal>。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>IncludeUsers=</varname></term>
+          <listitem><para>将用户名添加到通知允许列表。当
+          <varname>AllUsers=</varname> 为 <literal>no</literal> 时使用此设置。键可以重复。
+          默认值为空列表。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ExcludeUsers=</varname></term>
+          <listitem><para>将用户名添加到通知拒绝列表。排除项优先于
+          <varname>AllUsers=</varname> 和 <varname>IncludeUsers=</varname>。键可以重复。
+          默认值为空列表。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ReminderIntervalHours=</varname></term>
+          <listitem><para>设置对同一运行内核和启动目标重复自动通知之间的最小间隔（小时）。
+          默认值为 <literal>24</literal>。值为 <literal>0</literal> 时禁用提醒。负值会被
+          忽略。</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+
+    <refsect2>
+      <title>[Require] 小节</title>
+
+      <para>这些设置定义策略要求。未满足的要求会在内核状态和
+      <command>kernelctl status</command> 中报告为策略违规。</para>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>SecureBoot=</varname></term>
+          <listitem><para>为真时，除非启用安全启动，否则报告策略违规。默认值为
+          <literal>no</literal>。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ModuleSignatureEnforcement=</varname></term>
+          <listitem><para>为真时，除非模块签名强制处于强制模式，否则报告策略违规。默认值为
+          <literal>no</literal>。</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>MinimumMicrocodeRevision=</varname></term>
+          <listitem><para>将可接受的最低已加载微码修订版设置为非负十进制整数。大于零时，
+          如果已加载修订版更低，则报告策略违规。默认值为 <literal>0</literal>，禁用检查。
+          负值会被忽略。</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+
+    <refsect2>
+      <title>[Taint] 小节</title>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>ForbidReasons=</varname></term>
+          <listitem><para>将内核污点原因添加到禁止列表。当运行内核具有该污点时，报告策略
+          违规。值必须与 <command>kernelctl health</command> 报告的污点名称匹配，例如
+          <literal>proprietary_module</literal>、
+          <literal>forced_module_load</literal> 或
+          <literal>kernel_warning</literal>。键可以重复。默认值为空列表。</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+  </refsect1>
+
+  <refsect1>
+    <title>文件</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf</filename></term>
+        <listitem><para>主配置文件。文件缺失不是错误。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf.d/*.conf</filename></term>
+        <listitem><para>drop-in 配置文件，在主文件之后按字典序合并。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>示例</title>
+
+    <example>
+      <title>仅通知选定用户并要求安全启动</title>
+      <programlisting>[Notify]
+Enabled=yes
+AllUsers=no
+IncludeUsers=alice
+IncludeUsers=bob
+ExcludeUsers=root
+ReminderIntervalHours=12
+
+[Require]
+SecureBoot=yes
+ModuleSignatureEnforcement=yes
+MinimumMicrocodeRevision=26
+
+[Taint]
+ForbidReasons=proprietary_module
+ForbidReasons=forced_module_load</programlisting>
+    </example>
+
+    <example>
+      <title>禁用通知</title>
+      <programlisting>[Notify]
+Enabled=no</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>参见</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.syntax</refentrytitle><manvolnum>7</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd-system.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

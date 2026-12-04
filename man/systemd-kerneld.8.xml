@@ -1,0 +1,377 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="systemd-kerneld">
+
+  <refentryinfo>
+    <title>systemd-kerneld</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>systemd-kerneld</refentrytitle>
+    <manvolnum>8</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>systemd-kerneld</refname>
+    <refname>systemd-kerneld.service</refname>
+    <refname>systemd-kerneld.socket</refname>
+    <refpurpose>Kernel state and lifecycle service</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <cmdsynopsis>
+      <command>systemd-kerneld</command>
+      <arg choice="opt" rep="repeat">OPTIONS</arg>
+    </cmdsynopsis>
+
+    <para><simplelist>
+      <member><filename>systemd-kerneld.service</filename></member>
+      <member><filename>systemd-kerneld.socket</filename></member>
+      <member><filename>/usr/lib/systemd/systemd-kerneld</filename></member>
+    </simplelist></para>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>Description</title>
+
+    <para><command>systemd-kerneld</command> owns kernel state and lifecycle
+    questions on a Linux system. It serves the
+    <literal>org.systemd.kerneld</literal> varlink interface on an
+    <constant>AF_UNIX</constant> socket and answers client requests from an
+    in-memory snapshot. The snapshot is refreshed by a polling timer whose
+    default interval is 30 seconds. Inotify watches on
+    <filename>/boot</filename>, <filename>/usr/lib/modules</filename>, and
+    efivarfs shorten the delay until the next refresh, but the timer remains
+    the fallback for lost events and for writes that bypass the VFS.</para>
+
+    <para>Clients such as
+    <citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+    never read <filename>/proc</filename>, <filename>/sys</filename>, or
+    <filename>/boot</filename> directly. This keeps answers consistent across
+    commands and allows the daemon to serve several clients from one
+    snapshot.</para>
+
+    <para>The daemon detects the running kernel identity, installed kernel
+    images, the next boot target, initramfs status, microcode status, kernel
+    health, security settings, capabilities, virtualization, memory, power,
+    watchdog state, and boot history. It aggregates these signals into a
+    reboot requirement with severity <literal>none</literal>,
+    <literal>advised</literal>, or <literal>required</literal>.</para>
+
+    <para>Probe failures are reported as structured detection errors with one
+    of these reasons: <literal>not_supported</literal>,
+    <literal>permission_denied</literal>,
+    <literal>not_applicable_in_environment</literal>,
+    <literal>data_absent</literal>,
+    <literal>bootloader_unrecognized</literal>,
+    <literal>capability_absent</literal>,
+    <literal>container_restricted</literal>,
+    <literal>virtualization_restricted</literal>,
+    <literal>probe_failed</literal>, or
+    <literal>data_inconsistent</literal>. The daemon never reports a bare
+    <literal>Unknown</literal>.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Boot target detection</title>
+
+    <para>The boot target is resolved from the EFI boot loader interface. The
+    daemon checks <literal>LoaderEntryOneShot</literal>,
+    <literal>LoaderEntryPreferred</literal>, and
+    <literal>LoaderEntryDefault</literal>, in that order. If none is set, it
+    reads the <literal>default</literal> entry from
+    <filename>/boot/loader/loader.conf</filename> and resolves it against Boot
+    Loader Specification entries in
+    <filename>/boot/loader/entries/*.conf</filename>.</para>
+
+    <para>If the boot loader cannot be recognized, the target is reported as
+    the running kernel with source <literal>unrecognized</literal> and a
+    <literal>bootloader_unrecognized</literal> detection error. The daemon
+    does not guess a different entry.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Events</title>
+
+    <para>The daemon records events in an append-only history and broadcasts
+    them to <command>kernelctl monitor</command> clients. Event kinds include
+    <literal>monitor_started</literal>, <literal>kernel_booted</literal>,
+    <literal>kernel_updated</literal>, <literal>reboot_required</literal>,
+    <literal>reboot_completed</literal>, <literal>microcode_updated</literal>,
+    <literal>security_changed</literal>, <literal>health_changed</literal>,
+    <literal>kernel_crash</literal>, <literal>kernel_oops</literal>,
+    <literal>hardware_error</literal>, and <literal>fallback</literal>.</para>
+
+    <para>The varlink interface exposes
+    <literal>GetState</literal>, <literal>GetRunning</literal>,
+    <literal>GetBootTarget</literal>, <literal>GetInstalled</literal>,
+    <literal>GetRebootRequired</literal>, <literal>GetHealth</literal>,
+    <literal>GetCapabilities</literal>, <literal>GetSecurity</literal>,
+    <literal>GetHistory</literal>, <literal>GetBootHistory</literal>,
+    <literal>Monitor</literal>, <literal>NotifyUsers</literal>, and
+    <literal>Ping</literal>. Use <command>varlinkctl introspect</command> to
+    inspect the complete interface.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Logging</title>
+
+    <para>Log level and log target are resolved at startup in this priority
+    order: the <option>--log-level=</option> and
+    <option>--log-target=</option> command-line options, then
+    <literal>systemd.log_level=</literal> and
+    <literal>systemd.log_target=</literal> on the kernel command line, then
+    <varname>SYSTEMD_LOG_LEVEL</varname> and
+    <varname>SYSTEMD_LOG_TARGET</varname>, then
+    <literal>[Manager] LogLevel=</literal> and
+    <literal>[Manager] LogTarget=</literal> in
+    <filename>/etc/systemd/system.conf</filename> and its
+    <filename>/etc/systemd/system.conf.d/*.conf</filename> drop-ins. Invalid
+    values are ignored.</para>
+
+    <para>Accepted log levels are <literal>emerg</literal>,
+    <literal>alert</literal>, <literal>crit</literal>, <literal>err</literal>,
+    <literal>warning</literal>, <literal>notice</literal>,
+    <literal>info</literal>, and <literal>debug</literal>, or the numeric
+    values 0 through 7. The default is <literal>warning</literal>.</para>
+
+    <para>Accepted log targets are <literal>console</literal>,
+    <literal>console-prefixed</literal>, <literal>kmsg</literal>,
+    <literal>journal</literal>, <literal>journal-or-kmsg</literal>,
+    <literal>auto</literal>, and <literal>null</literal>. The default is
+    <literal>auto</literal>, which selects <literal>console</literal> when
+    standard error is a terminal and <literal>journal-or-kmsg</literal>
+    otherwise. <literal>journal-or-kmsg</literal> tries the journal first,
+    then <filename>/dev/kmsg</filename>, then the console.
+    <literal>console-prefixed</literal> and <literal>kmsg</literal> keep their
+    required numeric prefixes. <literal>null</literal> discards all log
+    messages.</para>
+
+    <para>Console messages contain only the message text, with no timestamp
+    or level prefix. When standard error is a terminal, messages are colored
+    by severity: debug cyan, info bold white, warning yellow, error red, and
+    emergency bold red.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Options</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><option>--interval <replaceable>SECONDS</replaceable></option></term>
+        <listitem><para>Set the probe interval in seconds. Values below 1 are
+        treated as 1. The default is 30. The
+        <varname>KERNELD_PROBE_INTERVAL_SEC</varname> environment variable
+        provides the same setting; an invalid value falls back to
+        30.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--socket <replaceable>PATH</replaceable></option></term>
+        <listitem><para>Use the varlink socket at
+        <replaceable>PATH</replaceable>. When run as root, the default is
+        <filename>/run/systemd/io.systemd.Kernel</filename>. When run as a
+        regular user, the default is
+        <filename>$XDG_RUNTIME_DIR/systemd-kerneld/io.systemd.Kernel</filename>
+        or <filename>/tmp/systemd-kerneld-<replaceable>UID</replaceable>/io.systemd.Kernel</filename>.
+        The <varname>KERNELD_SOCKET</varname> environment variable provides
+        the same setting.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--state-dir <replaceable>PATH</replaceable></option></term>
+        <listitem><para>Store persistent state in
+        <replaceable>PATH</replaceable>. The default is
+        <filename>/var/lib/systemd-kerneld</filename>. The
+        <varname>KERNELD_STATE_DIR</varname> environment variable provides
+        the same setting.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--log-level=<replaceable>LEVEL</replaceable></option>, <option>--log-level <replaceable>LEVEL</replaceable></option></term>
+        <listitem><para>Set the log level. See the <literal>Logging</literal>
+        section above.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--log-target=<replaceable>TARGET</replaceable></option>, <option>--log-target <replaceable>TARGET</replaceable></option></term>
+        <listitem><para>Set the log target. See the <literal>Logging</literal>
+        section above.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--foreground</option></term>
+        <listitem><para>Accepted for compatibility. The daemon always runs in
+        the foreground.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--version</option></term>
+        <listitem><para>Print the daemon version and exit.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>-h</option>, <option>--help</option></term>
+        <listitem><para>Print a short help text and exit.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Environment</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><varname>KERNELD_SOCKET</varname></term>
+        <listitem><para>Default varlink socket path.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_STATE_DIR</varname></term>
+        <listitem><para>Default persistent state directory.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_PROBE_INTERVAL_SEC</varname></term>
+        <listitem><para>Default probe interval in seconds.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_PROC_ROOT</varname>, <varname>KERNELD_SYS_ROOT</varname>, <varname>KERNELD_BOOT_ROOT</varname>, <varname>KERNELD_EFIVARS_ROOT</varname>, <varname>KERNELD_RUN_ROOT</varname>, <varname>KERNELD_DEV_ROOT</varname></term>
+        <listitem><para>Redirect individual probe roots. These variables are
+        intended for tests and containers.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_ROOT</varname></term>
+        <listitem><para>Set the alternate root used for container detection,
+        such as the presence of <filename>/.dockerenv</filename>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>SYSTEMD_KERNELD_CONFIG</varname></term>
+        <listitem><para>Override the main configuration file path. The
+        drop-in directory is <filename><replaceable>PATH</replaceable>.d</filename>.
+        See
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>SYSTEMD_LOG_LEVEL</varname>, <varname>SYSTEMD_LOG_TARGET</varname></term>
+        <listitem><para>Fallback log level and log target. See the
+        <literal>Logging</literal> section above.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>NO_COLOR</varname></term>
+        <listitem><para>Disable color for console log messages when
+        set.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>TERM</varname></term>
+        <listitem><para>When set to <literal>dumb</literal>, disable color
+        for console log messages.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>LISTEN_FDS</varname>, <varname>LISTEN_PID</varname></term>
+        <listitem><para>Set by systemd socket activation. When
+        <varname>LISTEN_FDS</varname> is nonzero and
+        <varname>LISTEN_PID</varname> matches the daemon process, file
+        descriptor 3 is used as the listening socket.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Files</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><filename>/run/systemd/io.systemd.Kernel</filename></term>
+        <listitem><para>Default varlink socket when the daemon runs as
+        root.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/run/systemd-kerneld/io.systemd.Kernel</filename></term>
+        <listitem><para>Compatibility symlink to the root socket.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/run/varlink/registry/io.systemd.Kernel</filename></term>
+        <listitem><para>Registry symlink used by varlink service discovery.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/history.jsonl</filename></term>
+        <listitem><para>Append-only event history.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/boot.json</filename></term>
+        <listitem><para>Previous boot outcome, crash flag, and boot
+        count.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/notify.json</filename></term>
+        <listitem><para>Notification de-duplication state.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf</filename>, <filename>/etc/systemd/kerneld.conf.d/*.conf</filename></term>
+        <listitem><para>Administrator configuration. See
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>.</para></listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>The shipped <filename>systemd-kerneld.service</filename> unit uses
+    <literal>Type=notify</literal>, <literal>NotifyAccess=main</literal>,
+    <literal>WatchdogSec=60</literal>, and
+    <literal>Restart=on-watchdog</literal>. The
+    <filename>systemd-kerneld.socket</filename> unit provides socket
+    activation with <literal>SocketMode=0600</literal>.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Examples</title>
+
+    <example>
+      <title>Run a private daemon for testing</title>
+      <programlisting>mkdir -p /tmp/kd/state
+systemd-kerneld --socket /tmp/kd/io.systemd.Kernel \
+    --state-dir /tmp/kd/state --interval 30</programlisting>
+    </example>
+
+    <example>
+      <title>Query the running daemon</title>
+      <programlisting>kernelctl status
+varlinkctl call /run/systemd/io.systemd.Kernel \
+    org.systemd.kerneld.GetState '{}'</programlisting>
+    </example>
+
+    <example>
+      <title>Inspect the interface</title>
+      <programlisting>varlinkctl introspect /run/systemd/io.systemd.Kernel</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>See also</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.service</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.socket</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>varlinkctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

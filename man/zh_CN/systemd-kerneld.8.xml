@@ -1,0 +1,346 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="systemd-kerneld" xml:lang="zh_CN">
+
+  <refentryinfo>
+    <title>systemd-kerneld</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>systemd-kerneld</refentrytitle>
+    <manvolnum>8</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>systemd-kerneld</refname>
+    <refname>systemd-kerneld.service</refname>
+    <refname>systemd-kerneld.socket</refname>
+    <refpurpose>内核状态与生命周期服务</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <cmdsynopsis>
+      <command>systemd-kerneld</command>
+      <arg choice="opt" rep="repeat">OPTIONS</arg>
+    </cmdsynopsis>
+
+    <para><simplelist>
+      <member><filename>systemd-kerneld.service</filename></member>
+      <member><filename>systemd-kerneld.socket</filename></member>
+      <member><filename>/usr/lib/systemd/systemd-kerneld</filename></member>
+    </simplelist></para>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>描述</title>
+
+    <para><command>systemd-kerneld</command> 负责 Linux 系统上的内核状态和生命周期问题。
+    它在 <constant>AF_UNIX</constant> 套接字上提供
+    <literal>org.systemd.kerneld</literal> varlink 接口，并从内存中的快照回答客户端请求。
+    快照由轮询定时器刷新，默认间隔为 30 秒。对
+    <filename>/boot</filename>、<filename>/usr/lib/modules</filename> 和
+    efivarfs 的 Inotify 监视可缩短到下一次刷新的等待时间，但对于丢失的事件以及绕过
+    VFS 的写入，定时器仍是后备机制。</para>
+
+    <para>诸如
+    <citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+    之类的客户端从不直接读取 <filename>/proc</filename>、<filename>/sys</filename> 或
+    <filename>/boot</filename>。这使各命令的回答保持一致，并允许守护进程用一个快照服务
+    多个客户端。</para>
+
+    <para>守护进程检测运行内核标识、已安装内核镜像、下一个启动目标、initramfs 状态、
+    微码状态、内核健康、安全设置、能力、虚拟化、内存、电源、看门狗状态和启动历史。
+    它将这些信号聚合为重启要求，严重程度为 <literal>none</literal>、
+    <literal>advised</literal> 或 <literal>required</literal>。</para>
+
+    <para>探测失败以结构化检测错误报告，原因之一为：<literal>not_supported</literal>、
+    <literal>permission_denied</literal>、
+    <literal>not_applicable_in_environment</literal>、
+    <literal>data_absent</literal>、
+    <literal>bootloader_unrecognized</literal>、
+    <literal>capability_absent</literal>、
+    <literal>container_restricted</literal>、
+    <literal>virtualization_restricted</literal>、
+    <literal>probe_failed</literal> 或
+    <literal>data_inconsistent</literal>。守护进程从不报告单独的
+    <literal>Unknown</literal>。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>启动目标检测</title>
+
+    <para>启动目标从 EFI 引导加载程序接口解析。守护进程按顺序检查
+    <literal>LoaderEntryOneShot</literal>、
+    <literal>LoaderEntryPreferred</literal> 和
+    <literal>LoaderEntryDefault</literal>。如果都没有设置，则从
+    <filename>/boot/loader/loader.conf</filename> 读取
+    <literal>default</literal> 条目，并将其与
+    <filename>/boot/loader/entries/*.conf</filename> 中的 Boot Loader
+    Specification 条目进行匹配。</para>
+
+    <para>如果无法识别引导加载程序，目标报告为运行内核，来源为
+    <literal>unrecognized</literal>，并附带
+    <literal>bootloader_unrecognized</literal> 检测错误。守护进程不会猜测其他条目。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>事件</title>
+
+    <para>守护进程将事件记录到仅追加的事件历史中，并广播给
+    <command>kernelctl monitor</command> 客户端。事件类型包括
+    <literal>monitor_started</literal>、<literal>kernel_booted</literal>、
+    <literal>kernel_updated</literal>、<literal>reboot_required</literal>、
+    <literal>reboot_completed</literal>、<literal>microcode_updated</literal>、
+    <literal>security_changed</literal>、<literal>health_changed</literal>、
+    <literal>kernel_crash</literal>、<literal>kernel_oops</literal>、
+    <literal>hardware_error</literal> 和 <literal>fallback</literal>。</para>
+
+    <para>varlink 接口提供
+    <literal>GetState</literal>、<literal>GetRunning</literal>、
+    <literal>GetBootTarget</literal>、<literal>GetInstalled</literal>、
+    <literal>GetRebootRequired</literal>、<literal>GetHealth</literal>、
+    <literal>GetCapabilities</literal>、<literal>GetSecurity</literal>、
+    <literal>GetHistory</literal>、<literal>GetBootHistory</literal>、
+    <literal>Monitor</literal>、<literal>NotifyUsers</literal> 和
+    <literal>Ping</literal>。使用 <command>varlinkctl introspect</command> 检查完整接口。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>日志</title>
+
+    <para>日志级别和日志目标在启动时按以下优先级解析：
+    <option>--log-level=</option> 和 <option>--log-target=</option> 命令行选项，然后是
+    内核命令行上的 <literal>systemd.log_level=</literal> 和
+    <literal>systemd.log_target=</literal>，然后是
+    <varname>SYSTEMD_LOG_LEVEL</varname> 和
+    <varname>SYSTEMD_LOG_TARGET</varname>，然后是
+    <filename>/etc/systemd/system.conf</filename> 及其
+    <filename>/etc/systemd/system.conf.d/*.conf</filename> drop-in 文件中的
+    <literal>[Manager] LogLevel=</literal> 和
+    <literal>[Manager] LogTarget=</literal>。无效值会被忽略。</para>
+
+    <para>接受的日志级别为 <literal>emerg</literal>、<literal>alert</literal>、
+    <literal>crit</literal>、<literal>err</literal>、<literal>warning</literal>、
+    <literal>notice</literal>、<literal>info</literal> 和 <literal>debug</literal>，
+    或数字 0 到 7。默认值为 <literal>warning</literal>。</para>
+
+    <para>接受的日志目标为 <literal>console</literal>、
+    <literal>console-prefixed</literal>、<literal>kmsg</literal>、
+    <literal>journal</literal>、<literal>journal-or-kmsg</literal>、
+    <literal>auto</literal> 和 <literal>null</literal>。默认值为
+    <literal>auto</literal>，当标准错误是终端时选择 <literal>console</literal>，
+    否则选择 <literal>journal-or-kmsg</literal>。<literal>journal-or-kmsg</literal>
+    先尝试 journal，然后 <filename>/dev/kmsg</filename>，最后是控制台。
+    <literal>console-prefixed</literal> 和 <literal>kmsg</literal> 保留其所需的数字
+    前缀。<literal>null</literal> 丢弃所有日志消息。</para>
+
+    <para>控制台消息仅包含消息文本，不带时间戳或级别前缀。当标准错误是终端时，消息按
+    严重程度着色：debug 青色、info 粗体白色、warning 黄色、error 红色、emergency
+    粗体红色。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>选项</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><option>--interval <replaceable>SECONDS</replaceable></option></term>
+        <listitem><para>设置探测间隔（秒）。小于 1 的值按 1 处理。默认值为 30。环境变量
+        <varname>KERNELD_PROBE_INTERVAL_SEC</varname> 提供相同设置；无效值回退到
+        30。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--socket <replaceable>PATH</replaceable></option></term>
+        <listitem><para>使用 <replaceable>PATH</replaceable> 处的 varlink 套接字。以 root
+        运行时，默认值为 <filename>/run/systemd/io.systemd.Kernel</filename>。以普通用户
+        运行时，默认值为
+        <filename>$XDG_RUNTIME_DIR/systemd-kerneld/io.systemd.Kernel</filename>
+        或 <filename>/tmp/systemd-kerneld-<replaceable>UID</replaceable>/io.systemd.Kernel</filename>。
+        环境变量 <varname>KERNELD_SOCKET</varname> 提供相同设置。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--state-dir <replaceable>PATH</replaceable></option></term>
+        <listitem><para>将持久状态存储在 <replaceable>PATH</replaceable>。默认值为
+        <filename>/var/lib/systemd-kerneld</filename>。环境变量
+        <varname>KERNELD_STATE_DIR</varname> 提供相同设置。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--log-level=<replaceable>LEVEL</replaceable></option>, <option>--log-level <replaceable>LEVEL</replaceable></option></term>
+        <listitem><para>设置日志级别。参见上文“日志”部分。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--log-target=<replaceable>TARGET</replaceable></option>, <option>--log-target <replaceable>TARGET</replaceable></option></term>
+        <listitem><para>设置日志目标。参见上文“日志”部分。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--foreground</option></term>
+        <listitem><para>为兼容性而接受。守护进程始终在前台运行。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--version</option></term>
+        <listitem><para>打印守护进程版本并退出。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>-h</option>, <option>--help</option></term>
+        <listitem><para>打印简短帮助并退出。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>环境</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><varname>KERNELD_SOCKET</varname></term>
+        <listitem><para>默认 varlink 套接字路径。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_STATE_DIR</varname></term>
+        <listitem><para>默认持久状态目录。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_PROBE_INTERVAL_SEC</varname></term>
+        <listitem><para>默认探测间隔（秒）。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_PROC_ROOT</varname>, <varname>KERNELD_SYS_ROOT</varname>, <varname>KERNELD_BOOT_ROOT</varname>, <varname>KERNELD_EFIVARS_ROOT</varname>, <varname>KERNELD_RUN_ROOT</varname>, <varname>KERNELD_DEV_ROOT</varname></term>
+        <listitem><para>重定向各个探测根目录。这些变量用于测试和容器。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>KERNELD_ROOT</varname></term>
+        <listitem><para>设置用于容器检测的备用根目录，例如
+        <filename>/.dockerenv</filename> 的存在。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>SYSTEMD_KERNELD_CONFIG</varname></term>
+        <listitem><para>覆盖主配置文件路径。drop-in 目录为
+        <filename><replaceable>PATH</replaceable>.d</filename>。参见
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>SYSTEMD_LOG_LEVEL</varname>, <varname>SYSTEMD_LOG_TARGET</varname></term>
+        <listitem><para>后备日志级别和日志目标。参见上文“日志”部分。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>NO_COLOR</varname></term>
+        <listitem><para>设置时禁用控制台日志消息的颜色。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>TERM</varname></term>
+        <listitem><para>设置为 <literal>dumb</literal> 时禁用控制台日志消息的颜色。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>LISTEN_FDS</varname>, <varname>LISTEN_PID</varname></term>
+        <listitem><para>由 systemd 套接字激活设置。当
+        <varname>LISTEN_FDS</varname> 非零且
+        <varname>LISTEN_PID</varname> 与守护进程匹配时，文件描述符 3 用作监听套接字。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>文件</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><filename>/run/systemd/io.systemd.Kernel</filename></term>
+        <listitem><para>守护进程以 root 运行时的默认 varlink 套接字。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/run/systemd-kerneld/io.systemd.Kernel</filename></term>
+        <listitem><para>指向 root 套接字的兼容符号链接。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/run/varlink/registry/io.systemd.Kernel</filename></term>
+        <listitem><para>varlink 服务发现使用的注册表符号链接。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/history.jsonl</filename></term>
+        <listitem><para>仅追加的事件历史。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/boot.json</filename></term>
+        <listitem><para>上次启动结果、崩溃标志和启动计数。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/var/lib/systemd-kerneld/notify.json</filename></term>
+        <listitem><para>通知去重状态。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf</filename>, <filename>/etc/systemd/kerneld.conf.d/*.conf</filename></term>
+        <listitem><para>管理员配置。参见
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>。</para></listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>随附的 <filename>systemd-kerneld.service</filename> 单元使用
+    <literal>Type=notify</literal>、<literal>NotifyAccess=main</literal>、
+    <literal>WatchdogSec=60</literal> 和
+    <literal>Restart=on-watchdog</literal>。
+    <filename>systemd-kerneld.socket</filename> 单元提供套接字激活，使用
+    <literal>SocketMode=0600</literal>。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>示例</title>
+
+    <example>
+      <title>运行私有守护进程进行测试</title>
+      <programlisting>mkdir -p /tmp/kd/state
+systemd-kerneld --socket /tmp/kd/io.systemd.Kernel \
+    --state-dir /tmp/kd/state --interval 30</programlisting>
+    </example>
+
+    <example>
+      <title>查询正在运行的守护进程</title>
+      <programlisting>kernelctl status
+varlinkctl call /run/systemd/io.systemd.Kernel \
+    org.systemd.kerneld.GetState '{}'</programlisting>
+    </example>
+
+    <example>
+      <title>检查接口</title>
+      <programlisting>varlinkctl introspect /run/systemd/io.systemd.Kernel</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>参见</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.service</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.socket</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>varlinkctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

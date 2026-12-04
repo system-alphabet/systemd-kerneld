@@ -1,0 +1,296 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="kernelctl" xml:lang="zh_CN">
+
+  <refentryinfo>
+    <title>kernelctl</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kernelctl</refentrytitle>
+    <manvolnum>1</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kernelctl</refname>
+    <refpurpose>查询并控制内核状态服务</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <cmdsynopsis>
+      <command>kernelctl</command>
+      <arg choice="opt" rep="repeat">OPTIONS</arg>
+      <arg choice="opt">COMMAND</arg>
+      <arg choice="opt" rep="repeat">COMMAND OPTIONS</arg>
+    </cmdsynopsis>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>描述</title>
+
+    <para><command>kernelctl</command> 是
+    <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>
+    的命令行客户端。它通过 <constant>AF_UNIX</constant> 套接字上的
+    <literal>org.systemd.kerneld</literal> varlink 接口查询守护进程。客户端从不直接读取
+    <filename>/proc</filename>、<filename>/sys</filename> 或
+    <filename>/boot</filename>；所有结果都来自守护进程缓存的快照。</para>
+
+    <para>未指定命令时，<command>kernelctl</command> 的行为与
+    <command>kernelctl status</command> 相同。</para>
+
+    <para>大多数命令接受 <option>--json</option>，以打印原始 varlink 响应而不是格式化输出。
+    仅当标准输出是终端时启用颜色。<option>--plain</option> 同时禁用颜色和表情符号，
+    而 <option>--no-color</option> 仅禁用颜色。设置
+    <varname>NO_COLOR</varname> 时也会禁用颜色；当
+    <varname>TERM</varname> 为 <literal>dumb</literal> 时禁用表情符号。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>命令</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><command>status</command></term>
+        <listitem><para>显示内核状态摘要。卡片包含运行内核、下一个启动目标、重启要求、
+        initramfs 和微码状态、健康状态、安全状态、上次启动结果以及任何检测说明。
+        这是默认命令。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>running</command></term>
+        <listitem><para>显示运行内核标识，包括内核版本、版本字符串、构建 ID、架构、
+        镜像哈希、镜像路径、签名状态和来源。检测错误列在标识下方。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>boot</command></term>
+        <listitem><para>显示下一个启动目标以及选择它的来源。来源为
+        <literal>efi:LoaderEntryOneShot</literal>、
+        <literal>efi:LoaderEntryPreferred</literal>、
+        <literal>efi:LoaderEntryDefault</literal>、
+        <literal>loader.conf</literal> 或
+        <literal>unrecognized</literal> 之一。无法识别引导加载程序时，目标报告为运行内核，
+        来源为 <literal>unrecognized</literal>，并附带
+        <literal>bootloader_unrecognized</literal> 检测错误。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>installed</command></term>
+        <listitem><para>列出磁盘上找到的每个内核镜像，包括
+        <filename>/usr/lib/modules</filename> 和
+        <filename>/boot</filename> 下的镜像。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>reboot</command></term>
+        <listitem><para>显示是否需要重启、聚合严重程度（<literal>none</literal>、
+        <literal>advised</literal> 或 <literal>required</literal>）、原因以及运行内核和
+        启动目标标识。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>health</command></term>
+        <listitem><para>显示内核健康级别（<literal>healthy</literal>、
+        <literal>warning</literal>、<literal>degraded</literal> 或
+        <literal>critical</literal>）、该级别的原因、解码后的内核污点原因以及最近事件。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>security</command></term>
+        <listitem><para>显示安全状态，包括安全启动、锁定模式、模块签名强制、
+        <varname>kptr_restrict</varname>、<varname>dmesg_restrict</varname> 和
+        <varname>perf_event_paranoid</varname>。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>capabilities</command></term>
+        <listitem><para>显示内核能力矩阵。每一项报告此系统上是否有可用的内核功能或工具。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>history</command> <optional><option>--limit=<replaceable>N</replaceable></option></optional></term>
+        <listitem><para>显示最近的内核事件。<option>--limit=</option> 选择返回多少事件；
+        默认值为 50，值被限制在 1 到 1000 之间。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>boot-history</command></term>
+        <listitem><para>显示记录的启动、崩溃、回退和重启历史。最多返回 64 条记录。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>monitor</command></term>
+        <listitem><para>持续流式输出内核事件，直到被中断。每一行包含事件摘要，并按严重程度
+        着色。如果守护进程重启，客户端会重新连接并继续流式输出。事件类型包括
+        <literal>monitor_started</literal>、<literal>kernel_booted</literal>、
+        <literal>kernel_updated</literal>、<literal>reboot_required</literal>、
+        <literal>reboot_completed</literal>、<literal>microcode_updated</literal>、
+        <literal>security_changed</literal>、<literal>health_changed</literal>、
+        <literal>kernel_crash</literal>、<literal>kernel_oops</literal>、
+        <literal>hardware_error</literal> 和 <literal>fallback</literal>。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
+        <listitem><para>向已登录用户发送 wall 通知。未指定
+        <option>--user=</option> 时，选择
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>
+        允许的所有用户。未指定 <option>--force</option> 时，守护进程应用正常的去重和提醒
+        策略，可能不发送任何内容。<option>--force</option> 会发送标准内核更新消息，即使同一
+        更新已经通知过。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>ping</command></term>
+        <listitem><para>检查守护进程是否可达并打印
+        <literal>pong</literal>。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>选项</title>
+
+    <para>以下选项被每个命令接受：</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><option>--json</option></term>
+        <listitem><para>以 JSON 打印原始 varlink 响应，而不是格式化输出。此选项对
+        <command>monitor</command> 无效，<command>monitor</command> 始终流式输出事件。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--plain</option></term>
+        <listitem><para>禁用颜色和表情符号。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--no-color</option></term>
+        <listitem><para>禁用颜色，但保留表情符号。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--no-ask-password</option></term>
+        <listitem><para>从不调用 polkit 认证。当守护进程套接字不可访问时，直接失败，而不是
+        通过 <command>pkexec</command> 重新运行命令。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--socket=<replaceable>PATH</replaceable></option></term>
+        <listitem><para>连接到 <replaceable>PATH</replaceable> 处的 varlink 套接字。如果省略，
+        客户端在设置时使用 <varname>KERNELD_SOCKET</varname>，然后尝试
+        <filename>/run/systemd/io.systemd.Kernel</filename> 和
+        <filename>/run/systemd-kerneld/io.systemd.Kernel</filename>。如果两者都不存在，则回退到
+        <filename>$XDG_RUNTIME_DIR/systemd-kerneld/io.systemd.Kernel</filename>
+        或 <filename>/tmp/systemd-kerneld-<replaceable>UID</replaceable>/io.systemd.Kernel</filename>。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>-h</option>, <option>--help</option></term>
+        <listitem><para>打印简短帮助并退出。</para></listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>以下命令特定选项被接受：</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><command>history</command> <option>--limit=<replaceable>N</replaceable></option></term>
+        <listitem><para>最多返回 <replaceable>N</replaceable> 个事件。默认值为 50；小于 1 的值
+        按 1 处理，大于 1000 的值按 1000 处理。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <option>-u</option>, <option>--user=<replaceable>USER</replaceable></option></term>
+        <listitem><para>仅通知指定用户。该用户仍必须通过
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>
+        中的通知策略。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <option>--force</option></term>
+        <listitem><para>即使更新已经通知过，也发送标准通知。去重状态不会改变。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>环境</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><varname>KERNELD_SOCKET</varname></term>
+        <listitem><para>默认 varlink 套接字路径。由
+        <option>--socket=</option> 覆盖。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>XDG_RUNTIME_DIR</varname></term>
+        <listitem><para>当没有系统套接字可用时，用于构造每个用户的套接字路径。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>NO_COLOR</varname></term>
+        <listitem><para>设置时禁用颜色输出。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>TERM</varname></term>
+        <listitem><para>设置为 <literal>dumb</literal> 时禁用颜色和表情符号。</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>退出状态</title>
+
+    <para>成功时，<command>kernelctl</command> 退出状态为 0。失败时，退出状态非零。连接
+    失败、远程 varlink 错误或认证尝试失败退出状态为 1；无效的命令行语法退出状态为 2。
+    <command>monitor</command> 通常运行到被中断。</para>
+  </refsect1>
+
+  <refsect1>
+    <title>示例</title>
+
+    <example>
+      <title>显示当前状态</title>
+      <programlisting>kernelctl status</programlisting>
+    </example>
+
+    <example>
+      <title>以原始 JSON 显示启动目标</title>
+      <programlisting>kernelctl --json boot</programlisting>
+    </example>
+
+    <example>
+      <title>显示最近 20 个事件</title>
+      <programlisting>kernelctl history --limit=20</programlisting>
+    </example>
+
+    <example>
+      <title>从私有守护进程套接字流式输出事件</title>
+      <programlisting>KERNELD_SOCKET=/tmp/kd/io.systemd.Kernel kernelctl monitor</programlisting>
+    </example>
+
+    <example>
+      <title>强制向一个用户发送通知</title>
+      <programlisting>kernelctl notify --user=alice --force</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>参见</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>varlinkctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

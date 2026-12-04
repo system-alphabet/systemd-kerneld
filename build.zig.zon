@@ -1,0 +1,33 @@
+.{
+    .name = .systemd_kerneld,
+    .version = "0.1.0",
+    .fingerprint = 0x6842ecc6ff8918b8,
+    .dependencies = .{
+        .yazap = .{
+            .url = "https://github.com/PrajwalCH/yazap/archive/refs/tags/v0.6.3.tar.gz",
+            .hash = "yazap-0.6.3-Z1t-EiLlAQCR5mUSOlF1PovnwyPcIUGeV02lAIVMUEOc",
+        },
+        .ansi_term = .{
+            .url = "https://github.com/ziglibs/ansi-term/archive/refs/tags/v0.1.0.tar.gz",
+            .hash = "ansi_term-0.1.0-_baAy9djAABNQdiVAt7Iwk4wlBh2kL-UAxEDd3wDs-09",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "interfaces",
+        "vendor",
+        "conf",
+        "man",
+        "docs",
+        "tests",
+        "LICENSE",
+        "README.md",
+        "README.zh_CN.md",
+        "INSTALL.md",
+        "INSTALL.zh_CN.md",
+        "CONTRIBUTING.md",
+        "CODE_OF_CONDUCT.md",
+    },
+}

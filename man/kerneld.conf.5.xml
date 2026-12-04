@@ -1,0 +1,224 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="kerneld.conf">
+
+  <refentryinfo>
+    <title>kerneld.conf</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kerneld.conf</refentrytitle>
+    <manvolnum>5</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kerneld.conf</refname>
+    <refname>kerneld.conf.d</refname>
+    <refpurpose>systemd-kerneld configuration files</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <para><simplelist>
+      <member><filename>/etc/systemd/kerneld.conf</filename></member>
+      <member><filename>/etc/systemd/kerneld.conf.d/*.conf</filename></member>
+    </simplelist></para>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>Description</title>
+
+    <para>These files configure
+    <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>.
+    The daemon reads the main file at startup, then merges drop-ins from the
+    <filename>kerneld.conf.d</filename> directory in lexicographic order. A
+    missing main file or drop-in directory is not an error and is never
+    created by the daemon.</para>
+
+    <para>For scalar settings, the last value read wins. For list settings,
+    values from the main file and all drop-ins are appended and duplicate
+    entries are removed. The configuration is read only at startup; restart
+    the daemon to apply changes.</para>
+
+    <para>The configuration is reporting-only. It controls notification
+    delivery and which conditions are reported as policy violations. It never
+    changes kernel, boot loader, or system state.</para>
+
+    <para>The file uses a simple section and key syntax. Section headers are
+    written in square brackets. Empty lines and lines starting with
+    <literal>#</literal> or <literal>;</literal> are ignored. Keys and values
+    are separated by <literal>=</literal>. Boolean values accept
+    <literal>1</literal>, <literal>yes</literal>, <literal>true</literal>, or
+    <literal>on</literal> for true, and <literal>0</literal>,
+    <literal>no</literal>, <literal>false</literal>, or
+    <literal>off</literal> for false. Invalid boolean and integer values are
+    ignored with a warning.</para>
+
+    <para>The <varname>SYSTEMD_KERNELD_CONFIG</varname> environment variable
+    overrides the main configuration file path. Its drop-in directory is
+    <filename><replaceable>PATH</replaceable>.d</filename>.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Options</title>
+
+    <refsect2>
+      <title>[Notify] section</title>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>Enabled=</varname></term>
+          <listitem><para>Controls whether notifications are delivered.
+          Defaults to <literal>yes</literal>. When set to
+          <literal>no</literal>, the daemon does not send wall
+          notifications.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>AllUsers=</varname></term>
+          <listitem><para>When true, notify all logged-in users except those
+          listed in <varname>ExcludeUsers=</varname>. When false, notify only
+          users listed in <varname>IncludeUsers=</varname>. Defaults to
+          <literal>yes</literal>.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>IncludeUsers=</varname></term>
+          <listitem><para>Add a user name to the notification allowlist. This
+          setting is used when <varname>AllUsers=</varname> is
+          <literal>no</literal>. The key may be repeated. Defaults to an empty
+          list.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ExcludeUsers=</varname></term>
+          <listitem><para>Add a user name to the notification denylist.
+          Exclusions take precedence over <varname>AllUsers=</varname> and
+          <varname>IncludeUsers=</varname>. The key may be repeated. Defaults
+          to an empty list.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ReminderIntervalHours=</varname></term>
+          <listitem><para>Set the minimum interval, in hours, between repeated
+          automatic notifications for the same running kernel and boot target.
+          Defaults to <literal>24</literal>. A value of
+          <literal>0</literal> disables reminders. Negative values are
+          ignored.</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+
+    <refsect2>
+      <title>[Require] section</title>
+
+      <para>These settings define policy requirements. A failed requirement is
+      reported as a policy violation in the kernel state and in
+      <command>kernelctl status</command>.</para>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>SecureBoot=</varname></term>
+          <listitem><para>When true, report a policy violation unless Secure
+          Boot is enabled. Defaults to <literal>no</literal>.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>ModuleSignatureEnforcement=</varname></term>
+          <listitem><para>When true, report a policy violation unless module
+          signature enforcement is in enforcing mode. Defaults to
+          <literal>no</literal>.</para></listitem>
+        </varlistentry>
+
+        <varlistentry>
+          <term><varname>MinimumMicrocodeRevision=</varname></term>
+          <listitem><para>Set the minimum acceptable loaded microcode revision
+          as a non-negative decimal integer. When greater than zero, report a
+          policy violation if the loaded revision is lower. Defaults to
+          <literal>0</literal>, which disables the check. Negative values are
+          ignored.</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+
+    <refsect2>
+      <title>[Taint] section</title>
+
+      <variablelist class='config-directives'>
+        <varlistentry>
+          <term><varname>ForbidReasons=</varname></term>
+          <listitem><para>Add a kernel taint reason to the forbidden list.
+          When the running kernel has that taint, report a policy violation.
+          The value must match a taint name reported by
+          <command>kernelctl health</command>, such as
+          <literal>proprietary_module</literal>,
+          <literal>forced_module_load</literal>, or
+          <literal>kernel_warning</literal>. The key may be repeated. Defaults
+          to an empty list.</para></listitem>
+        </varlistentry>
+      </variablelist>
+    </refsect2>
+  </refsect1>
+
+  <refsect1>
+    <title>Files</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf</filename></term>
+        <listitem><para>Main configuration file. A missing file is not an
+        error.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><filename>/etc/systemd/kerneld.conf.d/*.conf</filename></term>
+        <listitem><para>Drop-in configuration files, merged in lexicographic
+        order after the main file.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Examples</title>
+
+    <example>
+      <title>Notify only selected users and require Secure Boot</title>
+      <programlisting>[Notify]
+Enabled=yes
+AllUsers=no
+IncludeUsers=alice
+IncludeUsers=bob
+ExcludeUsers=root
+ReminderIntervalHours=12
+
+[Require]
+SecureBoot=yes
+ModuleSignatureEnforcement=yes
+MinimumMicrocodeRevision=26
+
+[Taint]
+ForbidReasons=proprietary_module
+ForbidReasons=forced_module_load</programlisting>
+    </example>
+
+    <example>
+      <title>Disable notifications</title>
+      <programlisting>[Notify]
+Enabled=no</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>See also</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kernelctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd.syntax</refentrytitle><manvolnum>7</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd-system.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

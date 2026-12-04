@@ -1,0 +1,8 @@
+.zig-cache/
+zig-out/
+zig-pkg/
+.zig-toolchain/
+.deps/
+man/build/
+*.o
+*.tmp

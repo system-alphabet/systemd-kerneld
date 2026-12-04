@@ -1,0 +1,331 @@
+<?xml version='1.0'?> <!--*-nxml-*-->
+<!DOCTYPE refentry PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+  "http://www.oasis-open.org/docbook/xml/4.5/docbookx.dtd">
+
+<refentry id="kernelctl">
+
+  <refentryinfo>
+    <title>kernelctl</title>
+    <productname>systemd-kerneld</productname>
+  </refentryinfo>
+
+  <refmeta>
+    <refentrytitle>kernelctl</refentrytitle>
+    <manvolnum>1</manvolnum>
+  </refmeta>
+
+  <refnamediv>
+    <refname>kernelctl</refname>
+    <refpurpose>Query and control the kernel state service</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <cmdsynopsis>
+      <command>kernelctl</command>
+      <arg choice="opt" rep="repeat">OPTIONS</arg>
+      <arg choice="opt">COMMAND</arg>
+      <arg choice="opt" rep="repeat">COMMAND OPTIONS</arg>
+    </cmdsynopsis>
+  </refsynopsisdiv>
+
+  <refsect1>
+    <title>Description</title>
+
+    <para><command>kernelctl</command> is the command-line client for
+    <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>.
+    It queries the daemon over the
+    <literal>org.systemd.kerneld</literal> varlink interface on an
+    <constant>AF_UNIX</constant> socket. The client never reads
+    <filename>/proc</filename>, <filename>/sys</filename>, or
+    <filename>/boot</filename> directly; all answers come from the daemon's
+    cached snapshot.</para>
+
+    <para>When no command is specified, <command>kernelctl</command> behaves
+    like <command>kernelctl status</command>.</para>
+
+    <para>Most commands accept <option>--json</option> to print the raw
+    varlink response instead of the formatted output. Color is enabled only
+    when standard output is a terminal. <option>--plain</option> disables
+    both color and emoji, while <option>--no-color</option> disables color
+    only. Color is also disabled when <varname>NO_COLOR</varname> is set,
+    and emoji are disabled when <varname>TERM</varname> is
+    <literal>dumb</literal>.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Commands</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><command>status</command></term>
+        <listitem><para>Show the kernel status summary. The card includes
+        the running kernel, the next boot target, the reboot requirement,
+        initramfs and microcode status, health, security, the last boot
+        result, and any detection notes. This is the default
+        command.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>running</command></term>
+        <listitem><para>Show the running kernel identity, including the
+        release, version string, build ID, architecture, image hash, image
+        path, signature status, and source. Detection errors are listed
+        below the identity.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>boot</command></term>
+        <listitem><para>Show the next boot target and the source that
+        selected it. The selection source is one of
+        <literal>efi:LoaderEntryOneShot</literal>,
+        <literal>efi:LoaderEntryPreferred</literal>,
+        <literal>efi:LoaderEntryDefault</literal>,
+        <literal>loader.conf</literal>, or
+        <literal>unrecognized</literal>. When the boot loader cannot be
+        recognized, the target is reported as the running kernel with source
+        <literal>unrecognized</literal> and a
+        <literal>bootloader_unrecognized</literal> detection
+        error.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>installed</command></term>
+        <listitem><para>List every kernel image found on disk, including
+        images under <filename>/usr/lib/modules</filename> and
+        <filename>/boot</filename>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>reboot</command></term>
+        <listitem><para>Show whether a reboot is required, the aggregated
+        severity (<literal>none</literal>, <literal>advised</literal>, or
+        <literal>required</literal>), the reasons, and the running and boot
+        target identities.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>health</command></term>
+        <listitem><para>Show the kernel health level (<literal>healthy</literal>,
+        <literal>warning</literal>, <literal>degraded</literal>, or
+        <literal>critical</literal>), the reasons for the level, the decoded
+        kernel taint reasons, and recent events.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>security</command></term>
+        <listitem><para>Show the security state, including Secure Boot,
+        lockdown mode, module signature enforcement,
+        <varname>kptr_restrict</varname>,
+        <varname>dmesg_restrict</varname>, and
+        <varname>perf_event_paranoid</varname>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>capabilities</command></term>
+        <listitem><para>Show the kernel capability matrix. Each entry
+        reports whether a kernel feature or tool is available on this
+        system.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>history</command> <optional><option>--limit=<replaceable>N</replaceable></option></optional></term>
+        <listitem><para>Show recent kernel events. <option>--limit=</option>
+        selects how many events to return; the default is 50 and the value
+        is clamped to the range 1 through 1000.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>boot-history</command></term>
+        <listitem><para>Show the recorded boot, crash, fallback, and reboot
+        history. Up to 64 records are returned.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>monitor</command></term>
+        <listitem><para>Stream kernel events until interrupted. Each line
+        contains the event summary, colored by severity. If the daemon
+        restarts, the client reconnects and continues streaming. Event kinds
+        include <literal>monitor_started</literal>,
+        <literal>kernel_booted</literal>, <literal>kernel_updated</literal>,
+        <literal>reboot_required</literal>,
+        <literal>reboot_completed</literal>,
+        <literal>microcode_updated</literal>,
+        <literal>security_changed</literal>,
+        <literal>health_changed</literal>, <literal>kernel_crash</literal>,
+        <literal>kernel_oops</literal>, <literal>hardware_error</literal>,
+        and <literal>fallback</literal>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
+        <listitem><para>Send a wall notification to logged-in users. Without
+        <option>--user=</option>, all users permitted by
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>
+        are selected. Without <option>--force</option>, the daemon applies
+        its normal de-duplication and reminder policy and may send nothing.
+        <option>--force</option> sends the standard kernel-update message
+        even if the same update was already notified.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>ping</command></term>
+        <listitem><para>Check that the daemon is reachable and print
+        <literal>pong</literal>.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Options</title>
+
+    <para>The following options are accepted by every command:</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><option>--json</option></term>
+        <listitem><para>Print the raw varlink response as JSON instead of
+        the formatted output. This option has no effect on
+        <command>monitor</command>, which always streams events.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--plain</option></term>
+        <listitem><para>Disable color and emoji.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--no-color</option></term>
+        <listitem><para>Disable color but keep emoji.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--no-ask-password</option></term>
+        <listitem><para>Never invoke polkit authentication. When the daemon
+        socket is not accessible, fail instead of re-running the command
+        through <command>pkexec</command>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>--socket=<replaceable>PATH</replaceable></option></term>
+        <listitem><para>Connect to the varlink socket at
+        <replaceable>PATH</replaceable>. If omitted, the client uses
+        <varname>KERNELD_SOCKET</varname> when set, then tries
+        <filename>/run/systemd/io.systemd.Kernel</filename> and
+        <filename>/run/systemd-kerneld/io.systemd.Kernel</filename>. If
+        neither exists, it falls back to
+        <filename>$XDG_RUNTIME_DIR/systemd-kerneld/io.systemd.Kernel</filename>
+        or <filename>/tmp/systemd-kerneld-<replaceable>UID</replaceable>/io.systemd.Kernel</filename>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><option>-h</option>, <option>--help</option></term>
+        <listitem><para>Print a short help text and exit.</para></listitem>
+      </varlistentry>
+    </variablelist>
+
+    <para>The following command-specific options are accepted:</para>
+
+    <variablelist>
+      <varlistentry>
+        <term><command>history</command> <option>--limit=<replaceable>N</replaceable></option></term>
+        <listitem><para>Return at most <replaceable>N</replaceable> events.
+        The default is 50; values below 1 are treated as 1 and values above
+        1000 are treated as 1000.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <option>-u</option>, <option>--user=<replaceable>USER</replaceable></option></term>
+        <listitem><para>Only notify the named user. The user must still pass
+        the notification policy in
+        <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>notify</command> <option>--force</option></term>
+        <listitem><para>Send the standard notification even when the update
+        was already notified. The de-duplication state is not
+        changed.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Environment</title>
+
+    <variablelist>
+      <varlistentry>
+        <term><varname>KERNELD_SOCKET</varname></term>
+        <listitem><para>Default varlink socket path. Overridden by
+        <option>--socket=</option>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>XDG_RUNTIME_DIR</varname></term>
+        <listitem><para>Used to construct the per-user socket path when no
+        system socket is available.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>NO_COLOR</varname></term>
+        <listitem><para>Disable color output when set.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><varname>TERM</varname></term>
+        <listitem><para>When set to <literal>dumb</literal>, disable color
+        and emoji.</para></listitem>
+      </varlistentry>
+    </variablelist>
+  </refsect1>
+
+  <refsect1>
+    <title>Exit status</title>
+
+    <para>On success, <command>kernelctl</command> exits with status 0. On
+    failure, it exits with a non-zero status. A connection failure, a remote
+    varlink error, or a failed authentication attempt exits with status 1;
+    invalid command-line syntax exits with status 2.
+    <command>monitor</command> normally runs until it is interrupted.</para>
+  </refsect1>
+
+  <refsect1>
+    <title>Examples</title>
+
+    <example>
+      <title>Show the current status</title>
+      <programlisting>kernelctl status</programlisting>
+    </example>
+
+    <example>
+      <title>Show the boot target as raw JSON</title>
+      <programlisting>kernelctl --json boot</programlisting>
+    </example>
+
+    <example>
+      <title>Show the 20 most recent events</title>
+      <programlisting>kernelctl history --limit=20</programlisting>
+    </example>
+
+    <example>
+      <title>Stream events from a private daemon socket</title>
+      <programlisting>KERNELD_SOCKET=/tmp/kd/io.systemd.Kernel kernelctl monitor</programlisting>
+    </example>
+
+    <example>
+      <title>Force a notification for one user</title>
+      <programlisting>kernelctl notify --user=alice --force</programlisting>
+    </example>
+  </refsect1>
+
+  <refsect1>
+    <title>See also</title>
+
+    <para><simplelist>
+      <member><citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>systemd</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+      <member><citerefentry><refentrytitle>varlinkctl</refentrytitle><manvolnum>1</manvolnum></citerefentry></member>
+    </simplelist></para>
+  </refsect1>
+
+</refentry>

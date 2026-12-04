@@ -1,0 +1,25 @@
+[Unit]
+Description=Kernel State and Lifecycle Daemon
+Documentation=man:kernelctl(1) man:systemd-kerneld(8) man:kerneld.conf(5)
+After=local-fs.target
+Before=kernelctl.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/lib/systemd/systemd-kerneld
+Restart=on-watchdog
+WatchdogSec=60
+StateDirectory=systemd-kerneld
+RuntimeDirectory=systemd-kerneld
+RuntimeDirectoryPreserve=yes
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SYSLOG
+AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_SYSLOG
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/systemd-kerneld /run/systemd-kerneld /run/varlink /run/systemd
+
+[Install]
+WantedBy=multi-user.target

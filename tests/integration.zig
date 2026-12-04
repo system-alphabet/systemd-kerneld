@@ -1,0 +1,145 @@
+const std = @import("std");
+
+const testing = std.testing;
+
+fn exitCode(term: std.process.Child.Term) ?u8 {
+    return switch (term) {
+        .Exited => |code| code,
+        else => null,
+    };
+}
+
+fn runCli(
+    a: std.mem.Allocator,
+    cli: []const u8,
+    env: *const std.process.EnvMap,
+    extra: []const []const u8,
+) !std.process.Child.RunResult {
+    var argv: std.ArrayListUnmanaged([]const u8) = .{};
+    try argv.append(a, cli);
+    try argv.appendSlice(a, extra);
+    return std.process.Child.run(.{
+        .allocator = a,
+        .argv = argv.items,
+        .env_map = env,
+        .max_output_bytes = 4 * 1024 * 1024,
+    });
+}
+
+test "varlink round trip, CLI formatting and monitor stream" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    // `zig build integration` installs both binaries before running this test.
+    const daemon_exe = "./zig-out/bin/systemd-kerneld";
+    const cli_exe = "./zig-out/bin/kernelctl";
+    std.fs.cwd().access(daemon_exe, .{}) catch return error.SkipZigTest;
+    std.fs.cwd().access(cli_exe, .{}) catch return error.SkipZigTest;
+
+    const root = try std.fmt.allocPrint(a, "/tmp/systemd-kerneld-it-{d}", .{std.os.linux.getpid()});
+    std.fs.cwd().deleteTree(root) catch {};
+    const state_dir = try std.fs.path.join(a, &.{ root, "state" });
+    try std.fs.cwd().makePath(state_dir);
+    defer std.fs.cwd().deleteTree(root) catch {};
+
+    const socket_path = try std.fs.path.join(a, &.{ root, "io.systemd.Kernel" });
+
+    var daemon = std.process.Child.init(&.{
+        daemon_exe,
+        "--socket",
+        socket_path,
+        "--state-dir",
+        state_dir,
+        "--interval",
+        "60",
+    }, a);
+    daemon.stdin_behavior = .Ignore;
+    daemon.stdout_behavior = .Ignore;
+    daemon.stderr_behavior = .Ignore;
+    try daemon.spawn();
+    var daemon_running = true;
+    defer {
+        if (daemon_running) {
+            _ = daemon.kill() catch {};
+        }
+    }
+
+    var env = try std.process.getEnvMap(a);
+    defer env.deinit();
+    try env.put("KERNELD_SOCKET", socket_path);
+
+    var ready = false;
+    var attempt: usize = 0;
+    while (attempt < 200) : (attempt += 1) {
+        const ping = runCli(a, cli_exe, &env, &.{"ping"}) catch {
+            std.time.sleep(50 * std.time.ns_per_ms);
+            continue;
+        };
+        if (exitCode(ping.term) == 0) {
+            try testing.expectEqualStrings("pong\n", ping.stdout);
+            ready = true;
+            break;
+        }
+        std.time.sleep(50 * std.time.ns_per_ms);
+    }
+    try testing.expect(ready);
+
+    // status --json must be the raw varlink response.
+    const json_status = try runCli(a, cli_exe, &env, &.{ "status", "--json" });
+    try testing.expectEqual(@as(?u8, 0), exitCode(json_status.term));
+    const parsed = try std.json.parseFromSlice(std.json.Value, a, json_status.stdout, .{});
+    const params = parsed.value.object.get("parameters") orelse return error.InvalidResponse;
+    const state = params.object.get("state") orelse return error.InvalidResponse;
+    try testing.expect(state.object.get("reboot") != null);
+    try testing.expect(state.object.get("health") != null);
+    try testing.expect(params.object.get("errors") != null);
+
+    // --plain output is uncolored.
+    const plain = try runCli(a, cli_exe, &env, &.{ "status", "--plain" });
+    try testing.expectEqual(@as(?u8, 0), exitCode(plain.term));
+    try testing.expect(std.mem.indexOf(u8, plain.stdout, "\x1b") == null);
+
+    const history = try runCli(a, cli_exe, &env, &.{ "history", "--limit", "5" });
+    try testing.expectEqual(@as(?u8, 0), exitCode(history.term));
+
+    const boot_history = try runCli(a, cli_exe, &env, &.{ "boot-history", "--json" });
+    try testing.expectEqual(@as(?u8, 0), exitCode(boot_history.term));
+    const boot_parsed = try std.json.parseFromSlice(std.json.Value, a, boot_history.stdout, .{});
+    const boot_params = boot_parsed.value.object.get("parameters") orelse return error.InvalidResponse;
+    try testing.expect(boot_params.object.get("records") != null);
+
+    // Monitor streams event messages; --plain must not emit ANSI escapes.
+    var monitor = std.process.Child.init(&.{ cli_exe, "monitor", "--plain" }, a);
+    monitor.stdin_behavior = .Ignore;
+    monitor.stdout_behavior = .Pipe;
+    monitor.stderr_behavior = .Ignore;
+    monitor.env_map = &env;
+    try monitor.spawn();
+    var monitor_running = true;
+    defer {
+        if (monitor_running) {
+            _ = monitor.kill() catch {};
+        }
+    }
+
+    var poll_fds = [_]std.posix.pollfd{.{
+        .fd = monitor.stdout.?.handle,
+        .events = std.posix.POLL.IN,
+        .revents = 0,
+    }};
+    const readable = try std.posix.poll(&poll_fds, 5000);
+    try testing.expect(readable > 0);
+    var event_buf: [4096]u8 = undefined;
+    const n = try monitor.stdout.?.read(&event_buf);
+    try testing.expect(std.mem.indexOf(u8, event_buf[0..n], "\x1b") == null);
+
+    _ = monitor.kill() catch {};
+    monitor_running = false;
+
+    const still_alive = try runCli(a, cli_exe, &env, &.{"ping"});
+    try testing.expectEqual(@as(?u8, 0), exitCode(still_alive.term));
+
+    _ = daemon.kill() catch {};
+    daemon_running = false;
+}

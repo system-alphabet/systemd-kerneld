@@ -1,0 +1,607 @@
+const std = @import("std");
+const yazap = @import("yazap");
+const iface = @import("kernelInterface");
+const client_mod = @import("ipc/client.zig");
+const style = @import("cli/style.zig");
+const format = @import("cli/format.zig");
+
+const Allocator = std.mem.Allocator;
+
+/// Original argv, used to re-run this binary through pkexec.
+var process_args: []const []const u8 = &.{};
+
+const Options = struct {
+    json: bool = false,
+    plain: bool = false,
+    no_color: bool = false,
+    ask_password: bool = true,
+    socket: ?[]const u8 = null,
+};
+
+const Ctx = struct {
+    a: Allocator,
+    options: Options,
+    painter: style.Painter,
+    socket: []const u8,
+};
+
+fn addCommon(command: *yazap.Command) !void {
+    try command.addArgs(&.{
+        yazap.Arg.booleanOption("json", null, "Print the raw varlink response JSON."),
+        yazap.Arg.booleanOption("plain", null, "Disable color and emoji."),
+        yazap.Arg.booleanOption("no-color", null, "Disable color."),
+        yazap.Arg.booleanOption("no-ask-password", null, "Never prompt for a polkit password."),
+        yazap.Arg.singleValueOption("socket", null, "Varlink socket path."),
+    });
+}
+
+fn readOptions(matches: yazap.ArgMatches) Options {
+    return .{
+        .json = matches.containsArg("json"),
+        .plain = matches.containsArg("plain"),
+        .no_color = matches.containsArg("no-color"),
+        .ask_password = !matches.containsArg("no-ask-password"),
+        .socket = matches.getSingleValue("socket"),
+    };
+}
+
+/// Global options before the subcommand and options after it are both
+/// accepted; later values win for the socket, booleans are ORed.
+fn mergeOptions(global: Options, local: Options) Options {
+    return .{
+        .json = global.json or local.json,
+        .plain = global.plain or local.plain,
+        .no_color = global.no_color or local.no_color,
+        .ask_password = global.ask_password and local.ask_password,
+        .socket = local.socket orelse global.socket,
+    };
+}
+
+fn socketPath(a: Allocator, override: ?[]const u8) ![]const u8 {
+    if (override) |path| return a.dupe(u8, path);
+    if (std.posix.getenv("KERNELD_SOCKET")) |path| return a.dupe(u8, path);
+
+    const candidates = [_][]const u8{
+        "/run/systemd/io.systemd.Kernel",
+        "/run/systemd-kerneld/io.systemd.Kernel",
+    };
+    for (candidates) |candidate| {
+        std.fs.cwd().access(candidate, .{}) catch continue;
+        return a.dupe(u8, candidate);
+    }
+    if (std.posix.getenv("XDG_RUNTIME_DIR")) |dir| {
+        return std.fs.path.join(a, &.{ dir, "systemd-kerneld", "io.systemd.Kernel" });
+    }
+    const uid = std.os.linux.getuid();
+    return std.fmt.allocPrint(a, "/tmp/systemd-kerneld-{d}/io.systemd.Kernel", .{uid});
+}
+
+fn makeCtx(a: Allocator, global: yazap.ArgMatches, local: ?yazap.ArgMatches) !Ctx {
+    var options = readOptions(global);
+    if (local) |matches| options = mergeOptions(options, readOptions(matches));
+    return .{
+        .a = a,
+        .options = options,
+        .painter = .{ .options = style.Options.detect(options.plain, options.no_color) },
+        .socket = try socketPath(a, options.socket),
+    };
+}
+
+fn strerror(errno: std.os.linux.E) []const u8 {
+    return switch (errno) {
+        .ACCES => "Permission denied",
+        .NOENT => "No such file or directory",
+        .CONNREFUSED => "Connection refused",
+        .AGAIN => "Resource temporarily unavailable",
+        .INVAL => "Invalid argument",
+        .NOTDIR => "Not a directory",
+        .ISDIR => "Is a directory",
+        .LOOP => "Too many levels of symbolic links",
+        .NAMETOOLONG => "File name too long",
+        .MFILE => "Too many open files",
+        .NFILE => "Too many open files in system",
+        .NOMEM => "Cannot allocate memory",
+        .NOBUFS => "No buffer space available",
+        .NETUNREACH => "Network is unreachable",
+        .TIMEDOUT => "Connection timed out",
+        .CONNRESET => "Connection reset by peer",
+        .AFNOSUPPORT => "Address family not supported by protocol",
+        .NOTSOCK => "Socket operation on non-socket",
+        .PROTOTYPE => "Protocol wrong type for socket",
+        .OPNOTSUPP => "Operation not supported",
+        .ADDRINUSE => "Address already in use",
+        else => @tagName(errno),
+    };
+}
+
+/// Paint and print a diagnostic line on stderr. Fatal errors are red.
+fn printError(ctx: Ctx, comptime fmt: []const u8, args: anytype) void {
+    const message = std.fmt.allocPrint(ctx.a, fmt, args) catch return;
+    const painted = ctx.painter.red(ctx.a, message) catch message;
+    std.debug.print("{s}\n", .{painted});
+}
+
+fn fatal(ctx: Ctx, code: u8, comptime fmt: []const u8, args: anytype) noreturn {
+    printError(ctx, fmt, args);
+    std.process.exit(code);
+}
+
+fn openClient(ctx: Ctx) client_mod.Client {
+    var errno: std.os.linux.E = .SUCCESS;
+    return client_mod.Client.connect(ctx.socket, &errno) catch |err| switch (err) {
+        error.AccessDenied => escalate(ctx),
+        else => fatal(ctx, 1, "kernelctl: Cannot reach systemd-kerneld at {s}: errno {d} (E{s}): {s}.", .{
+            ctx.socket,
+            @intFromEnum(errno),
+            @tagName(errno),
+            strerror(errno),
+        }),
+    };
+}
+
+fn findExecutable(a: Allocator, name: []const u8) ?[]const u8 {
+    const path_env = std.posix.getenv("PATH") orelse "/usr/local/bin:/usr/bin:/bin";
+    var it = std.mem.splitScalar(u8, path_env, ':');
+    while (it.next()) |dir| {
+        if (dir.len == 0) continue;
+        const candidate = std.fs.path.join(a, &.{ dir, name }) catch continue;
+        std.fs.cwd().access(candidate, .{}) catch continue;
+        return candidate;
+    }
+    return null;
+}
+
+/// The daemon socket is only accessible to root (or to the daemon's own user).
+/// When connecting is denied, re-run this same command through pkexec so
+/// polkit can authenticate the administrator, mirroring how systemctl relies on
+/// polkit for privileged operations.
+fn escalate(ctx: Ctx) noreturn {
+    if (std.os.linux.geteuid() == 0 or !ctx.options.ask_password) {
+        fatal(ctx, 1, "kernelctl: Access denied.", .{});
+    }
+
+    const self_path = std.fs.selfExePathAlloc(ctx.a) catch {
+        fatal(ctx, 1, "kernelctl: Access denied (cannot determine executable path).", .{});
+    };
+    const pkexec = findExecutable(ctx.a, "pkexec") orelse {
+        fatal(ctx, 1, "kernelctl: Access denied (polkit's pkexec is not available).", .{});
+    };
+    // Forward the resolved socket through env(1), since pkexec sanitizes the
+    // environment and a "--socket" argument may already be present.
+    const env_path = findExecutable(ctx.a, "env") orelse "/usr/bin/env";
+    const socket_env = std.fmt.allocPrint(ctx.a, "KERNELD_SOCKET={s}", .{ctx.socket}) catch {
+        fatal(ctx, 1, "kernelctl: Access denied.", .{});
+    };
+    // pkexec may change the working directory, so carry it over for relative
+    // paths.
+    const cwd = std.process.getCwdAlloc(ctx.a) catch "";
+    const cwd_env = std.fmt.allocPrint(ctx.a, "KERNELD_CWD={s}", .{cwd}) catch {
+        fatal(ctx, 1, "kernelctl: Access denied.", .{});
+    };
+
+    var argv: std.ArrayListUnmanaged([]const u8) = .{};
+    argv.appendSlice(ctx.a, &.{ pkexec, env_path, socket_env, cwd_env, self_path }) catch {
+        fatal(ctx, 1, "kernelctl: Access denied.", .{});
+    };
+    if (process_args.len > 1) {
+        for (process_args[1..]) |arg| {
+            argv.append(ctx.a, arg) catch {
+                fatal(ctx, 1, "kernelctl: Access denied.", .{});
+            };
+        }
+    }
+
+    const err = std.process.execv(ctx.a, argv.items);
+    fatal(ctx, 1, "kernelctl: Authentication failed: {s}.", .{@errorName(err)});
+}
+
+fn writeOut(text: []const u8) void {
+    std.io.getStdOut().writeAll(text) catch {};
+}
+
+fn rawOut(ctx: Ctx, client: *client_mod.Client, method: []const u8, params: anytype) !void {
+    const raw = client.callRaw(ctx.a, method, params, false) catch |err| {
+        if (err == error.RemoteError) {
+            fatal(ctx, 1, "kernelctl: {s}", .{client.errorMessage()});
+        } else {
+            fatal(ctx, 1, "kernelctl: Request failed: {s}.", .{@errorName(err)});
+        }
+    };
+    writeOut(raw);
+    writeOut("\n");
+}
+
+fn reportError(ctx: Ctx, client: *client_mod.Client, err: anyerror) void {
+    if (err == error.RemoteError) {
+        printError(ctx, "kernelctl: {s}", .{client.errorMessage()});
+    } else if (err == error.DaemonUnavailable) {
+        printError(ctx, "kernelctl: The daemon is unavailable.", .{});
+    } else {
+        printError(ctx, "kernelctl: Request failed: {s}.", .{@errorName(err)});
+    }
+}
+
+fn runStatus(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetState", .{});
+        return;
+    }
+
+    const response = client.call(ctx.a, iface.GetState.ReturnType, "org.systemd.kerneld.GetState", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+
+    var last_boot: []const u8 = "No previous boot record.";
+    var last_boot_level: []const u8 = "none";
+    if (client.call(ctx.a, iface.GetBootHistory.ReturnType, "org.systemd.kerneld.GetBootHistory", .{})) |records| {
+        for (records.records) |record| {
+            if (std.mem.indexOf(u8, record, " kernel_crash ") != null) {
+                last_boot = "Kernel crash.";
+                last_boot_level = "crash";
+                break;
+            }
+            if (std.mem.indexOf(u8, record, " reboot_completed ") != null) {
+                if (std.mem.indexOf(u8, record, "normal shutdown") != null) {
+                    last_boot = "Normal shutdown.";
+                    last_boot_level = "normal";
+                } else {
+                    last_boot = "Unknown shutdown.";
+                    last_boot_level = "unknown";
+                }
+                break;
+            }
+        }
+    } else |_| {}
+
+    const card = try format.statusCard(ctx.a, ctx.painter, response.state, response.errors, .{
+        .last_boot = last_boot,
+        .last_boot_level = last_boot_level,
+    });
+    writeOut(card);
+}
+
+fn runRunning(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetRunning", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetRunning.ReturnType, "org.systemd.kerneld.GetRunning", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.identityBlock(ctx.a, ctx.painter, style.Emoji.running, "Running kernel", response.running, "    "));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "    {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runBoot(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetBootTarget", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetBootTarget.ReturnType, "org.systemd.kerneld.GetBootTarget", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.identityBlock(ctx.a, ctx.painter, style.Emoji.boot_target, "Boot target", response.boot_target, "    "));
+    const source = try ctx.painter.dim(ctx.a, response.source);
+    writeOut(try std.fmt.allocPrint(ctx.a, "    {s:<15} : {s}\n", .{ "Selection", source }));
+}
+
+fn runInstalled(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetInstalled", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetInstalled.ReturnType, "org.systemd.kerneld.GetInstalled", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.installedBlock(ctx.a, ctx.painter, response.installed));
+}
+
+fn runReboot(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetRebootRequired", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetRebootRequired.ReturnType, "org.systemd.kerneld.GetRebootRequired", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.rebootBlock(ctx.a, ctx.painter, response.reboot));
+}
+
+fn runHealth(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetHealth", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetHealth.ReturnType, "org.systemd.kerneld.GetHealth", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.healthBlock(ctx.a, ctx.painter, response.health));
+}
+
+fn runSecurity(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetSecurity", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetSecurity.ReturnType, "org.systemd.kerneld.GetSecurity", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.matrixBlock(ctx.a, ctx.painter, "Kernel security", response.security));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runCapabilities(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetCapabilities", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetCapabilities.ReturnType, "org.systemd.kerneld.GetCapabilities", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.matrixBlock(ctx.a, ctx.painter, "Kernel capabilities", response.capabilities));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runHistory(ctx: Ctx, matches: yazap.ArgMatches) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    var limit: ?i64 = null;
+    if (matches.getSingleValue("limit")) |text| {
+        limit = std.fmt.parseInt(i64, text, 10) catch {
+            fatal(ctx, 1, "kernelctl: The --limit value must be an integer.", .{});
+        };
+    }
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetHistory", .{ .limit = limit });
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetHistory.ReturnType, "org.systemd.kerneld.GetHistory", .{ .limit = limit }) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.historyBlock(ctx.a, ctx.painter, response.events));
+}
+
+fn runBootHistory(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetBootHistory", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetBootHistory.ReturnType, "org.systemd.kerneld.GetBootHistory", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.bootHistoryBlock(ctx.a, ctx.painter, response.records));
+}
+
+fn runMonitor(ctx: Ctx) !void {
+    var reconnecting = false;
+    while (true) {
+        var errno: std.os.linux.E = .SUCCESS;
+        var client = client_mod.Client.connect(ctx.socket, &errno) catch |err| {
+            // A permission-denied socket goes through polkit like every other
+            // subcommand instead of looping on the red notice below.
+            if (err == error.AccessDenied) escalate(ctx);
+            const line = try std.fmt.allocPrint(ctx.a, "Connection lost; reconnecting: errno {d} (E{s}): {s}.", .{
+                @intFromEnum(errno),
+                @tagName(errno),
+                strerror(errno),
+            });
+            writeOut(try ctx.painter.red(ctx.a, line));
+            writeOut("\n");
+            std.time.sleep(1000 * std.time.ns_per_ms);
+            reconnecting = true;
+            continue;
+        };
+        if (reconnecting) {
+            const notice = try ctx.painter.dim(ctx.a, "Reconnected.");
+            writeOut(try std.fmt.allocPrint(ctx.a, "{s}\n", .{notice}));
+        }
+        reconnecting = false;
+        client.beginMonitor(ctx.a) catch {
+            client.deinit(ctx.a);
+            std.time.sleep(1000 * std.time.ns_per_ms);
+            reconnecting = true;
+            continue;
+        };
+
+        while (true) {
+            var event_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer event_arena.deinit();
+            const event = client.nextEvent(event_arena.allocator()) catch break;
+            const line = format.eventLine(event_arena.allocator(), ctx.painter, event) catch continue;
+            writeOut(line);
+            writeOut("\n");
+        }
+        client.deinit(ctx.a);
+
+        // The stream broke without an errno of its own (a clean EOF has none);
+        // the next connect attempt reports the failure with errno and strerror.
+        std.time.sleep(1000 * std.time.ns_per_ms);
+        reconnecting = true;
+    }
+}
+
+fn runNotify(ctx: Ctx, matches: yazap.ArgMatches) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+
+    var users: [1][]const u8 = undefined;
+    var user_count: usize = 0;
+    if (matches.getSingleValue("user")) |user| {
+        users[0] = user;
+        user_count = 1;
+    }
+    const force = matches.containsArg("force");
+
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.NotifyUsers", .{
+            .users = users[0..user_count],
+            .message = if (force) @as(?[]const u8, "") else null,
+        });
+        return;
+    }
+
+    const response = client.call(ctx.a, iface.NotifyUsers.ReturnType, "org.systemd.kerneld.NotifyUsers", .{
+        .users = users[0..user_count],
+        .message = if (force) @as(?[]const u8, "") else null,
+    }) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    if (response.delivered > 0) {
+        writeOut(try std.fmt.allocPrint(ctx.a, "Delivered {d} notification{s}.\n", .{
+            response.delivered,
+            if (response.delivered == 1) "" else "s",
+        }));
+    } else {
+        const line = try ctx.painter.dim(ctx.a, "No notification was sent (already notified, disabled, or no logged-in users).");
+        writeOut(try std.fmt.allocPrint(ctx.a, "{s}\n", .{line}));
+    }
+}
+
+fn runPing(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.Ping", .{});
+        return;
+    }
+    _ = client_mod.Client.api.ping(&client, ctx.a) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut("pong\n");
+}
+
+pub fn main() !void {
+    var gpa_state = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa_state.deinit();
+    const gpa = gpa_state.allocator();
+
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    process_args = std.process.argsAlloc(a) catch &.{};
+
+    // Restore the working directory of the unprivileged invocation after a
+    // pkexec re-exec, so relative arguments still resolve.
+    if (std.os.linux.geteuid() == 0) {
+        if (std.posix.getenv("KERNELD_CWD")) |dir| std.posix.chdir(dir) catch {};
+    }
+
+    var app = yazap.App.init(a, "kernelctl", "Query and control the kernel state daemon.");
+    defer app.deinit();
+
+    const root = app.rootCommand();
+    try addCommon(root);
+
+    inline for (.{
+        .{ "status", "Show the kernel status summary." },
+        .{ "running", "Show the running kernel identity." },
+        .{ "boot", "Show the next boot target." },
+        .{ "installed", "List installed kernel images." },
+        .{ "reboot", "Show reboot-required details." },
+        .{ "health", "Show kernel health." },
+        .{ "security", "Show kernel security state." },
+        .{ "capabilities", "Show the kernel capability matrix." },
+        .{ "boot-history", "Show boot, crash and fallback records." },
+        .{ "monitor", "Stream kernel events." },
+        .{ "ping", "Check that the daemon is reachable." },
+    }) |spec| {
+        var command = app.createCommand(spec[0], spec[1]);
+        try addCommon(&command);
+        try root.addSubcommand(command);
+    }
+
+    {
+        var command = app.createCommand("history", "Show recent kernel events.");
+        try addCommon(&command);
+        try command.addArg(yazap.Arg.singleValueOption("limit", null, "Maximum number of events."));
+        try root.addSubcommand(command);
+    }
+
+    {
+        var command = app.createCommand("notify", "Send a wall notification to logged-in users.");
+        try addCommon(&command);
+        try command.addArg(yazap.Arg.singleValueOption("user", 'u', "Only notify this user."));
+        try command.addArg(yazap.Arg.booleanOption("force", null, "Send even if this update was already notified."));
+        try root.addSubcommand(command);
+    }
+
+    const matches = app.parseProcess() catch {
+        const painter: style.Painter = .{ .options = style.Options.detect(false, false) };
+        fatal(.{ .a = a, .options = .{}, .painter = painter, .socket = "" }, 2, "kernelctl: Invalid arguments; run 'kernelctl --help' for usage.", .{});
+    };
+
+    if (matches.subcommandMatches("status")) |m| {
+        try runStatus(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("running")) |m| {
+        try runRunning(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("boot")) |m| {
+        try runBoot(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("installed")) |m| {
+        try runInstalled(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("reboot")) |m| {
+        try runReboot(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("health")) |m| {
+        try runHealth(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("security")) |m| {
+        try runSecurity(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("capabilities")) |m| {
+        try runCapabilities(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("history")) |m| {
+        try runHistory(try makeCtx(a, matches, m), m);
+    } else if (matches.subcommandMatches("boot-history")) |m| {
+        try runBootHistory(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("monitor")) |m| {
+        try runMonitor(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("notify")) |m| {
+        try runNotify(try makeCtx(a, matches, m), m);
+    } else if (matches.subcommandMatches("ping")) |m| {
+        try runPing(try makeCtx(a, matches, m));
+    } else {
+        // No subcommand: show the status card.
+        try runStatus(try makeCtx(a, matches, null));
+    }
+}
