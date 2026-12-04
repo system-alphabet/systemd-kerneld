@@ -136,6 +136,9 @@
       <varlistentry>
         <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
         <listitem><para>向已登录用户发送 wall 通知。未指定
+        <option>--user=</option> 且配置允许所有用户时，守护进程运行
+        <command>wall</command>；如果该命令失败，则把消息写入所有虚拟控制台和伪终端。
+        受限的收件人集合会直接投递到选中的 TTY。未指定
         <option>--user=</option> 时，选择
         <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>
         允许的所有用户。未指定 <option>--force</option> 时，守护进程应用正常的去重和提醒

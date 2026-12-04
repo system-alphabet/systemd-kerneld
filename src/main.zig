@@ -248,7 +248,11 @@ fn notify(d: *Daemon, explicit_users: []const []const u8, forced_message: ?[]con
         try selected.append(a, recipient);
     }
 
-    const delivered = wall.deliver(a, d.roots, selected.items, text, &errs);
+    const allow_broadcast = d.settings.notify.enabled and
+        explicit_users.len == 0 and
+        d.settings.notify.all_users and
+        d.settings.notify.exclude_users.len == 0;
+    const delivered = wall.send(a, d.roots, selected.items, text, allow_broadcast, &errs);
     if (automatic) {
         try notify_dedup.save(a, d.roots.state_dir, d.notify_state);
     }

@@ -162,7 +162,8 @@ polkit 运行）和 `--socket PATH`。`monitor` 始终流式输出事件。stdou
    `[Require]` 和 `[Taint]` 小节生成。
 7. 此环境中没有可用的 systemd/root/EFI 主机，因此特权套接字注册、向真实会话发送
    wall 消息、引导加载程序变量和 pstore 行为由 fixture 和单元测试覆盖，而不是在
-   真实硬件上验证。wall 测试使用合成记录来验证 utmp 解析和投递。
+   真实硬件上验证。wall 测试使用合成记录来验证 utmp 解析、按收件人投递以及所有 TTY
+   回退。
 8. 原始约定规定守护进程从不输出颜色。后续要求使守护进程的控制台日志目标在 stderr
    是 TTY 时按严重程度着色，因此该规则适用于 `kernelctl` 输出，也适用于通过共享
    `src/cli/style.zig` 策略输出的守护进程控制台日志。

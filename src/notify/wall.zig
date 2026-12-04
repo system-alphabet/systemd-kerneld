@@ -104,6 +104,41 @@ pub fn buildMessage(a: Allocator, running_release: []const u8, target_release: [
     , .{ running_release, target_release });
 }
 
+fn isAllDigits(text: []const u8) bool {
+    if (text.len == 0) return false;
+    for (text) |c| {
+        if (c < '0' or c > '9') return false;
+    }
+    return true;
+}
+
+fn writeTty(
+    a: Allocator,
+    roots: roots_mod.Roots,
+    tty: []const u8,
+    message: []const u8,
+    errs: *errors.List,
+) bool {
+    const path = fs.join(a, &.{ roots.dev, tty }) catch return false;
+    const fd = std.posix.open(path, .{
+        .ACCMODE = .WRONLY,
+        .NOCTTY = true,
+        .NONBLOCK = true,
+    }, 0) catch |err| {
+        errs.add("notify.delivery", err);
+        return false;
+    };
+    defer std.posix.close(fd);
+    const payload = std.fmt.allocPrint(a, "\r\n{s}\r\n", .{message}) catch return false;
+    var written: usize = 0;
+    while (written < payload.len) {
+        const n = std.posix.write(fd, payload[written..]) catch break;
+        if (n == 0) break;
+        written += n;
+    }
+    return written == payload.len;
+}
+
 pub fn deliver(
     a: Allocator,
     roots: roots_mod.Roots,
@@ -113,29 +148,114 @@ pub fn deliver(
 ) u64 {
     var delivered: u64 = 0;
     for (recipients) |recipient| {
-        const path = fs.join(a, &.{ roots.dev, recipient.tty }) catch continue;
-        const fd = std.posix.open(path, .{
-            .ACCMODE = .WRONLY,
-            .NOCTTY = true,
-            .NONBLOCK = true,
-        }, 0) catch |err| {
-            errs.add("notify.delivery", err);
-            continue;
-        };
-        defer std.posix.close(fd);
-        const payload = std.fmt.allocPrint(a, "\r\n{s}\r\n", .{message}) catch continue;
-        var written: usize = 0;
-        while (written < payload.len) {
-            const n = std.posix.write(fd, payload[written..]) catch break;
-            if (n == 0) break;
-            written += n;
-        }
-        if (written == payload.len) delivered += 1;
+        if (writeTty(a, roots, recipient.tty, message, errs)) delivered += 1;
     }
     if (delivered == 0 and recipients.len > 0) {
         errs.addReason("notify.delivery", "permission_denied");
     }
     return delivered;
+}
+
+/// Write the message to every virtual console and pseudo-terminal. Serial
+/// ports and the tty0 alias are deliberately skipped: serial lines may be
+/// connected to unrelated equipment, and tty0 would duplicate the active VT.
+pub fn deliverAllTtys(
+    a: Allocator,
+    roots: roots_mod.Roots,
+    message: []const u8,
+    errs: *errors.List,
+) u64 {
+    var delivered: u64 = 0;
+
+    var dev = std.fs.cwd().openDir(roots.dev, .{ .iterate = true }) catch |err| {
+        errs.add("notify.dev", err);
+        return 0;
+    };
+    defer dev.close();
+    var dev_it = dev.iterate();
+    while (true) {
+        const entry = (dev_it.next() catch break) orelse break;
+        if (entry.kind == .directory or entry.kind == .sym_link) continue;
+        if (!std.mem.startsWith(u8, entry.name, "tty")) continue;
+        const suffix = entry.name[3..];
+        if (!isAllDigits(suffix)) continue;
+        if (std.mem.eql(u8, suffix, "0")) continue;
+        if (writeTty(a, roots, entry.name, message, errs)) delivered += 1;
+    }
+
+    const pts_path = fs.join(a, &.{ roots.dev, "pts" }) catch return delivered;
+    var pts = std.fs.cwd().openDir(pts_path, .{ .iterate = true }) catch return delivered;
+    defer pts.close();
+    var pts_it = pts.iterate();
+    while (true) {
+        const entry = (pts_it.next() catch break) orelse break;
+        if (entry.kind == .directory or entry.kind == .sym_link) continue;
+        if (!isAllDigits(entry.name)) continue;
+        const tty = fs.join(a, &.{ "pts", entry.name }) catch continue;
+        if (writeTty(a, roots, tty, message, errs)) delivered += 1;
+    }
+
+    if (delivered == 0) {
+        errs.addReason("notify.delivery", "permission_denied");
+    }
+    return delivered;
+}
+
+fn runWall(a: Allocator, message: []const u8, errs: *errors.List) bool {
+    const candidates = [_][]const u8{ "/usr/bin/wall", "/bin/wall", "wall" };
+    for (candidates) |program| {
+        var child = std.process.Child.init(&.{ program, "-t", "5" }, a);
+        child.stdin_behavior = .Pipe;
+        child.stdout_behavior = .Ignore;
+        child.stderr_behavior = .Ignore;
+        child.spawn() catch |err| {
+            if (err == error.FileNotFound) continue;
+            errs.add("notify.wall", err);
+            return false;
+        };
+
+        var write_ok = true;
+        if (child.stdin) |stdin| {
+            stdin.writeAll(message) catch {
+                write_ok = false;
+            };
+            stdin.close();
+            child.stdin = null;
+        }
+        const term = child.wait() catch |err| {
+            errs.add("notify.wall", err);
+            return false;
+        };
+        const exited_ok = switch (term) {
+            .Exited => |code| code == 0,
+            else => false,
+        };
+        if (exited_ok and write_ok) return true;
+        errs.addReason("notify.wall", "probe_failed");
+        return false;
+    }
+    errs.addReason("notify.wall", "data_absent");
+    return false;
+}
+
+/// Deliver a notification. When `allow_broadcast` is true the wall command is
+/// used first, because it covers users that have no utmp or logind TTY entry.
+/// If wall is unavailable or fails, every VT and pty is written directly.
+/// Restricted recipient sets always use the filtered tty path so that
+/// `--user=` and the include/exclude policy are not bypassed.
+pub fn send(
+    a: Allocator,
+    roots: roots_mod.Roots,
+    recipients: []const Recipient,
+    message: []const u8,
+    allow_broadcast: bool,
+    errs: *errors.List,
+) u64 {
+    if (allow_broadcast) {
+        if (runWall(a, message, errs)) return @intCast(recipients.len);
+        return deliverAllTtys(a, roots, message, errs);
+    }
+    return deliver(a, roots, recipients, message, errs);
 }
 
 const testing = std.testing;
@@ -168,7 +288,7 @@ test "utmp recipient collection and wall delivery" {
     try fs.writeFile(utmp_path, utmp, 0o644);
 
     try std.fs.cwd().makePath(try std.fs.path.join(a, &.{ dev_dir, "pts" }));
-    for ([_][]const u8{ "pts/0", "tty1" }) |tty| {
+    for ([_][]const u8{ "pts/0", "tty1", "pts/1", "tty0", "ttyS0", "pts/ptmx" }) |tty| {
         const path = try std.fs.path.join(a, &.{ dev_dir, tty });
         try fs.writeFile(path, "", 0o620);
     }
@@ -181,4 +301,12 @@ test "utmp recipient collection and wall delivery" {
     const message = try buildMessage(a, "6.8.0", "6.8.1");
     const delivered = deliver(a, roots, recipients, message, &errs);
     try testing.expectEqual(@as(u64, 2), delivered);
+
+    const broadcast = deliverAllTtys(a, roots, message, &errs);
+    try testing.expectEqual(@as(u64, 3), broadcast);
+    for ([_][]const u8{ "tty0", "ttyS0", "pts/ptmx" }) |tty| {
+        const path = try std.fs.path.join(a, &.{ dev_dir, tty });
+        const contents = try fs.readFileAlloc(a, path, 4096);
+        try testing.expectEqual(@as(usize, 0), contents.len);
+    }
 }

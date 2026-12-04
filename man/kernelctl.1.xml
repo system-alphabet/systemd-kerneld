@@ -158,8 +158,13 @@
 
       <varlistentry>
         <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
-        <listitem><para>Send a wall notification to logged-in users. Without
-        <option>--user=</option>, all users permitted by
+        <listitem><para>Send a wall notification to logged-in users. When no
+        <option>--user=</option> is given and the configuration permits all
+        users, the daemon runs <command>wall</command> and, if that command
+        fails, writes the message to every virtual console and
+        pseudo-terminal. A restricted recipient set is delivered to the
+        selected TTYs directly. Without <option>--user=</option>, all users
+        permitted by
         <citerefentry><refentrytitle>kerneld.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>
         are selected. Without <option>--force</option>, the daemon applies
         its normal de-duplication and reminder policy and may send nothing.

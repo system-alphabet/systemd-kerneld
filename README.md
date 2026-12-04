@@ -186,8 +186,8 @@ Deviations from the original implementation contract:
 7. No systemd/root/EFI host is available in this environment, so privileged
    socket registration, wall delivery to real sessions, boot-loader variables,
    and pstore behavior are covered by fixtures and unit tests rather than by
-   live hardware. The wall test exercises utmp parsing and delivery with a
-   synthetic record.
+   live hardware. The wall test exercises utmp parsing, filtered TTY
+   delivery, and the all-TTY fallback with synthetic records.
 8. The original contract says the daemon never emits color. A later
    requirement makes the daemon's console log target color messages by
    severity when stderr is a TTY, so that rule applies to `kernelctl` output
