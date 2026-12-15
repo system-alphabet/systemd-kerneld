@@ -207,6 +207,7 @@ fn notify(d: *Daemon, explicit_users: []const []const u8, forced_message: ?[]con
 
     var text: []const u8 = "";
     var automatic = false;
+    var decided = d.notify_state;
 
     if (forced_message) |message| {
         if (message.len == 0) {
@@ -216,10 +217,9 @@ fn notify(d: *Daemon, explicit_users: []const []const u8, forced_message: ?[]con
         }
     } else {
         if (!d.settings.notify.enabled) return 0;
-        var state = d.notify_state;
         const action = try notify_dedup.decide(
             a,
-            &state,
+            &decided,
             running,
             target,
             std.time.microTimestamp(),
@@ -227,9 +227,11 @@ fn notify(d: *Daemon, explicit_users: []const []const u8, forced_message: ?[]con
             d.settings.notify.reminder_interval_hours,
         );
         automatic = true;
-        try storeNotifyState(d, state);
-        try notify_dedup.save(a, d.roots.state_dir, d.notify_state);
-        if (action == .none) return 0;
+        if (action == .none) {
+            try storeNotifyState(d, decided);
+            try notify_dedup.save(a, d.roots.state_dir, d.notify_state);
+            return 0;
+        }
         text = try wall.buildMessage(a, running.release, target.release);
     }
 
@@ -253,7 +255,15 @@ fn notify(d: *Daemon, explicit_users: []const []const u8, forced_message: ?[]con
         d.settings.notify.all_users and
         d.settings.notify.exclude_users.len == 0;
     const delivered = wall.send(a, d.roots, selected.items, text, allow_broadcast, &errs);
+
+    for (errs.slice()) |item| {
+        log.warn("Notification problem in {s}: {s}.", .{ item.field, item.reason });
+    }
     if (automatic) {
+        // A decision that reached no session must not consume the notification
+        // window: the previous state is kept so the next refresh retries.
+        if (delivered == 0) return 0;
+        try storeNotifyState(d, decided);
         try notify_dedup.save(a, d.roots.state_dir, d.notify_state);
     }
     return @intCast(delivered);

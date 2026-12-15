@@ -207,7 +207,7 @@ fn runWall(a: Allocator, message: []const u8, errs: *errors.List) bool {
         var child = std.process.Child.init(&.{ program, "-t", "5" }, a);
         child.stdin_behavior = .Pipe;
         child.stdout_behavior = .Ignore;
-        child.stderr_behavior = .Ignore;
+        child.stderr_behavior = .Pipe;
         child.spawn() catch |err| {
             if (err == error.FileNotFound) continue;
             errs.add("notify.wall", err);
@@ -222,6 +222,28 @@ fn runWall(a: Allocator, message: []const u8, errs: *errors.List) bool {
             stdin.close();
             child.stdin = null;
         }
+
+        // wall exits 0 even when it could not open a single session tty, so a
+        // clean exit alone does not prove delivery: any diagnostic on stderr
+        // means at least one target was missed. The stream is drained until
+        // EOF so wall cannot block on a full pipe.
+        var diagnostics: [1024]u8 = undefined;
+        var diag_len: usize = 0;
+        if (child.stderr) |stderr| {
+            while (true) {
+                var chunk: [256]u8 = undefined;
+                const n = stderr.read(&chunk) catch break;
+                if (n == 0) break;
+                const space = diagnostics.len - diag_len;
+                if (space == 0) continue;
+                const copy = @min(n, space);
+                @memcpy(diagnostics[diag_len .. diag_len + copy], chunk[0..copy]);
+                diag_len += copy;
+            }
+            stderr.close();
+            child.stderr = null;
+        }
+
         const term = child.wait() catch |err| {
             errs.add("notify.wall", err);
             return false;
@@ -230,7 +252,7 @@ fn runWall(a: Allocator, message: []const u8, errs: *errors.List) bool {
             .Exited => |code| code == 0,
             else => false,
         };
-        if (exited_ok and write_ok) return true;
+        if (exited_ok and write_ok and diag_len == 0) return true;
         errs.addReason("notify.wall", "probe_failed");
         return false;
     }
