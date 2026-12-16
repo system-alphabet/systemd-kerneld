@@ -134,6 +134,29 @@
       </varlistentry>
 
       <varlistentry>
+        <term><command>list-namespaces</command> <optional><option>--kind=<replaceable>KIND</replaceable></option></optional> <optional><option>--pid=<replaceable>PID</replaceable></option></optional></term>
+        <listitem><para>列出通过 <filename>/proc</filename> 可见的 Linux 内核命名空间，
+        按类型和 inode 分组，并显示共享每个命名空间的进程。
+        <option>--kind=</option> 将输出限制为一个或多个逗号分隔或重复指定的命名空间类型；
+        <option>--pid=</option> 仅显示由指定进程 ID 共享的命名空间。过滤选项同样作用于
+        <option>--json</option> 输出。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>join-namespaces</command> <optional><option>--pid=<replaceable>PID</replaceable></option></optional> <optional><option>--kind=<replaceable>KIND</replaceable></option></optional> <optional><option>--</option> <replaceable>COMMAND</replaceable>...</optional></term>
+        <listitem><para>在 <replaceable>PID</replaceable> 的命名空间内运行
+        <replaceable>COMMAND</replaceable>。守护进程在子进程中通过
+        <citerefentry><refentrytitle>setns</refentrytitle><manvolnum>2</manvolnum></citerefentry>
+        加入命名空间，并转发命令的标准输出、标准错误和退出状态。
+        <option>--kind=</option> 选择一个或多个逗号分隔或重复指定的命名空间类型，
+        取值为 <literal>cgroup</literal>、<literal>ipc</literal>、
+        <literal>mnt</literal>、<literal>net</literal>、<literal>pid</literal>、
+        <literal>time</literal>、<literal>user</literal> 和
+        <literal>uts</literal>；省略时加入目标进程的所有受支持命名空间。必须指定
+        目标 PID 以及在 <option>--</option> 之后的命令。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
         <listitem><para>向已登录用户发送 wall 通知。未指定
         <option>--user=</option> 且配置允许所有用户时，守护进程运行
@@ -253,6 +276,7 @@
 
     <para>成功时，<command>kernelctl</command> 退出状态为 0。失败时，退出状态非零。连接
     失败、远程 varlink 错误或认证尝试失败退出状态为 1；无效的命令行语法退出状态为 2。
+    <command>join-namespaces</command> 以所调用命令的退出状态退出。
     <command>monitor</command> 通常运行到被中断。</para>
   </refsect1>
 

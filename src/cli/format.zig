@@ -341,6 +341,38 @@ pub fn bootHistoryBlock(a: Allocator, painter: style.Painter, records: []const [
     return b.done();
 }
 
+pub fn namespacesBlock(a: Allocator, painter: style.Painter, namespaces: []const iface.Namespace) ![]const u8 {
+    var b: Builder = .{ .a = a, .painter = painter };
+    if (namespaces.len == 0) {
+        try b.add("No kernel namespaces found.\n");
+        return b.done();
+    }
+    try b.add(try painter.bold(a, "Kernel namespaces:"));
+    try b.add("\n");
+    for (namespaces) |ns| {
+        const kind = try painter.cyan(a, ns.kind);
+        const id = try painter.dim(a, ns.id);
+        const count = ns.processes.len;
+        try b.add(try std.fmt.allocPrint(a, "  {s:<8} {s}  ({d} process{s})\n", .{
+            kind,
+            id,
+            count,
+            if (count == 1) "" else "es",
+        }));
+        if (count > 0) {
+            var pids: std.ArrayListUnmanaged(u8) = .{};
+            for (ns.processes, 0..) |pid, index| {
+                if (index > 0) try pids.appendSlice(a, ", ");
+                const text = try std.fmt.allocPrint(a, "{d}", .{pid});
+                try pids.appendSlice(a, text);
+            }
+            const dim_pids = try painter.dim(a, pids.items);
+            try b.add(try std.fmt.allocPrint(a, "         pids: {s}\n", .{dim_pids}));
+        }
+    }
+    return b.done();
+}
+
 const testing = std.testing;
 
 fn testIdentity(release: []const u8, build_id: []const u8) iface.KernelIdentity {

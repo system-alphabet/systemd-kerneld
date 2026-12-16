@@ -157,6 +157,36 @@
       </varlistentry>
 
       <varlistentry>
+        <term><command>list-namespaces</command> <optional><option>--kind=<replaceable>KIND</replaceable></option></optional> <optional><option>--pid=<replaceable>PID</replaceable></option></optional></term>
+        <listitem><para>List the Linux kernel namespaces visible through
+        <filename>/proc</filename>, grouped by kind and inode, together
+        with the processes that share each namespace.
+        <option>--kind=</option> restricts the output to one or more
+        comma-separated or repeated namespace kinds;
+        <option>--pid=</option> shows only namespaces shared by the given
+        process ID. Filters also apply to <option>--json</option>
+        output.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>join-namespaces</command> <optional><option>--pid=<replaceable>PID</replaceable></option></optional> <optional><option>--kind=<replaceable>KIND</replaceable></option></optional> <optional><option>--</option> <replaceable>COMMAND</replaceable>...</optional></term>
+        <listitem><para>Run <replaceable>COMMAND</replaceable> inside the
+        namespaces of <replaceable>PID</replaceable>. The daemon joins the
+        namespaces with
+        <citerefentry><refentrytitle>setns</refentrytitle><manvolnum>2</manvolnum></citerefentry>
+        in a child process and forwards the command's stdout, stderr, and
+        exit status. <option>--kind=</option> selects one or more
+        comma-separated or repeated namespace kinds from
+        <literal>cgroup</literal>, <literal>ipc</literal>,
+        <literal>mnt</literal>, <literal>net</literal>,
+        <literal>pid</literal>, <literal>time</literal>,
+        <literal>user</literal>, and <literal>uts</literal>; when omitted,
+        all supported namespaces of the target process are joined. A
+        target PID and a command after <option>--</option> are
+        required.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><command>notify</command> <optional><option>--user=<replaceable>USER</replaceable></option></optional> <optional><option>--force</option></optional></term>
         <listitem><para>Send a wall notification to logged-in users. When no
         <option>--user=</option> is given and the configuration permits all
@@ -290,7 +320,9 @@
     failure, it exits with a non-zero status. A connection failure, a remote
     varlink error, or a failed authentication attempt exits with status 1;
     invalid command-line syntax exits with status 2.
-    <command>monitor</command> normally runs until it is interrupted.</para>
+    <command>join-namespaces</command> exits with the status of the invoked
+    command. <command>monitor</command> normally runs until it is
+    interrupted.</para>
   </refsect1>
 
   <refsect1>

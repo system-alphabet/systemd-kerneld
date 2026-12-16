@@ -1,5 +1,5 @@
 # Kernel State and Lifecycle service.
-# Read-heavy interface; the only mutation is user notifications.
+# Read-heavy interface; mutations are user notifications and namespace joins.
 interface org.systemd.kerneld
 
 # Identity of a single kernel image. Two kernels with the same release but
@@ -58,6 +58,14 @@ type Event (
   kernel_release: string
 )
 
+# A Linux kernel namespace shared by a group of processes.
+type Namespace (
+  kind: string,
+  inode: int,
+  id: string,
+  processes: []int
+)
+
 # A detection failure. Reason is always one of the ten defined reasons.
 type DetectionError (
   field: string,
@@ -102,8 +110,18 @@ method Monitor() -> (event: Event)
 # Only callers with access to the daemon socket are accepted.
 method NotifyUsers(users: []string, message: ?string) -> (delivered: int)
 
+# Returns every kernel namespace visible through /proc, grouped by kind and inode.
+method ListNamespaces() -> (namespaces: []Namespace, errors: []DetectionError)
+
+# Runs a command inside the namespaces of a target process. An empty kinds list
+# joins all supported namespaces that the process has.
+method JoinNamespaces(pid: int, kinds: []string, command: []string) -> (exit_code: int, stdout: string, stderr: string)
+
 # Liveness check.
 method Ping() -> ()
 
 # Returned when a notification request cannot be satisfied.
 error NotificationFailed (reason: string)
+
+# Returned when a namespace join request cannot be satisfied.
+error NamespaceJoinFailed (reason: string)

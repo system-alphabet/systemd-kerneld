@@ -52,6 +52,16 @@ pub const OutWriter = varlink.json.TrailingZeroWriter(Buffered.Writer);
 pub const Hooks = struct {
     context: *anyopaque,
     notify_users: *const fn (context: *anyopaque, users: []const []const u8, message: ?[]const u8, error_out: *[]const u8) anyerror!i64,
+    join_namespaces: *const fn (
+        context: *anyopaque,
+        a: Allocator,
+        pid: i64,
+        kinds: []const []const u8,
+        command: []const []const u8,
+        stdout_out: *[]const u8,
+        stderr_out: *[]const u8,
+        error_out: *[]const u8,
+    ) anyerror!i64,
 };
 
 pub const ServiceContext = struct {
@@ -180,6 +190,41 @@ const Interface = struct {
                 .continuation = continuation,
             });
         }
+    }
+
+    pub fn handleListNamespaces(context: *@This(), parameters: iface.ListNamespaces.Parameters, request_context: anytype) !void {
+        _ = parameters;
+        const snapshot = context.server.snapshot;
+        try request_context.serializeResponse(.{
+            .namespaces = snapshot.namespaces,
+            .errors = snapshot.errors,
+        });
+    }
+
+    pub fn handleJoinNamespaces(context: *@This(), parameters: iface.JoinNamespaces.Parameters, request_context: anytype) !void {
+        var message: []const u8 = "";
+        var out: []const u8 = "";
+        var err: []const u8 = "";
+        const exit_code = context.server.hooks.join_namespaces(
+            context.server.hooks.context,
+            request_context.allocator,
+            parameters.pid,
+            parameters.kinds,
+            parameters.command,
+            &out,
+            &err,
+            &message,
+        ) catch |hook_err| {
+            try request_context.serializeError(iface.NamespaceJoinFailed{
+                .reason = if (message.len > 0) message else @errorName(hook_err),
+            });
+            return;
+        };
+        try request_context.serializeResponse(.{
+            .exit_code = exit_code,
+            .stdout = out,
+            .stderr = err,
+        });
     }
 
     pub fn handlePing(context: *@This(), parameters: iface.Ping.Parameters, request_context: anytype) !void {

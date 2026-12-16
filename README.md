@@ -115,6 +115,9 @@ kernelctl capabilities        capability matrix
 kernelctl history [--limit N] recent events, newest first
 kernelctl boot-history        boot, crash, fallback and reboot records
 kernelctl monitor             stream Monitor events, reconnecting on restart
+kernelctl list-namespaces [--kind KIND]... [--pid PID]
+                              kernel namespaces and their processes
+kernelctl join-namespaces --pid PID [--kind KIND]... -- COMMAND...
 kernelctl notify [--user U] [--force]
 kernelctl ping
 ```

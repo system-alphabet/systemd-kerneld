@@ -11,6 +11,7 @@ const hardware_mod = @import("../state/hardware.zig");
 const health_mod = @import("../state/health.zig");
 const security_mod = @import("../state/security.zig");
 const capabilities_mod = @import("../state/capabilities.zig");
+const namespaces_mod = @import("../state/namespaces.zig");
 const virtualization_mod = @import("../state/virtualization.zig");
 const identity = @import("../state/identity.zig");
 const pair = @import("../state/pair.zig");
@@ -37,6 +38,7 @@ pub const Snapshot = struct {
     virtualization: virtualization_mod.Info,
     installed: []const iface.KernelIdentity,
     boot_target: iface.KernelIdentity,
+    namespaces: []const iface.Namespace,
 
     pub fn destroy(self: *Snapshot, gpa: Allocator) void {
         self.arena.deinit();
@@ -112,6 +114,7 @@ pub fn collect(gpa: Allocator, roots: roots_mod.Roots, config: config_mod.Config
         .release = running.identity.release,
         .service_interval_ms = options.service_interval_ms,
     }, &errs);
+    const namespaces = namespaces_mod.probe(a, roots, &errs);
 
     const removed = update.runningRemoved(installed, running.identity);
     const newer = update.newerInstalled(installed, running.identity);
@@ -160,6 +163,7 @@ pub fn collect(gpa: Allocator, roots: roots_mod.Roots, config: config_mod.Config
     self.virtualization = virt;
     self.installed = installed;
     self.boot_target = boot_target;
+    self.namespaces = namespaces;
     return self;
 }
 

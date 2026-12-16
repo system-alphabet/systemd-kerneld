@@ -193,6 +193,16 @@ pub const Client = struct {
                 .message = message,
             });
         }
+        pub fn listNamespaces(c: *Client, a: Allocator) !iface.ListNamespaces.ReturnType {
+            return c.call(a, iface.ListNamespaces.ReturnType, "org.systemd.kerneld.ListNamespaces", .{});
+        }
+        pub fn joinNamespaces(c: *Client, a: Allocator, pid: i64, kinds: []const []const u8, command: []const []const u8) !iface.JoinNamespaces.ReturnType {
+            return c.call(a, iface.JoinNamespaces.ReturnType, "org.systemd.kerneld.JoinNamespaces", .{
+                .pid = pid,
+                .kinds = kinds,
+                .command = command,
+            });
+        }
         pub fn ping(c: *Client, a: Allocator) !iface.Ping.ReturnType {
             return c.call(a, iface.Ping.ReturnType, "org.systemd.kerneld.Ping", .{});
         }

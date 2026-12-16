@@ -105,6 +105,9 @@ kernelctl capabilities        能力矩阵
 kernelctl history [--limit N] 最近事件，最新在前
 kernelctl boot-history        启动、崩溃、回退和重启记录
 kernelctl monitor             流式输出 Monitor 事件，守护进程重启后重新连接
+kernelctl list-namespaces [--kind KIND]... [--pid PID]
+                              内核命名空间及其进程
+kernelctl join-namespaces --pid PID [--kind KIND]... -- COMMAND...
 kernelctl notify [--user U] [--force]
 kernelctl ping
 ```

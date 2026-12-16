@@ -26,11 +26,13 @@ test {
     _ = @import("state/watchdog.zig");
     _ = @import("state/virtualization.zig");
     _ = @import("state/capabilities.zig");
+    _ = @import("state/namespaces.zig");
     _ = @import("daemon/inotify.zig");
     _ = @import("daemon/logging.zig");
     _ = @import("logic/update.zig");
     _ = @import("logic/config.zig");
     _ = @import("logic/boot_failure.zig");
+    _ = @import("logic/join_namespaces.zig");
     _ = @import("persist/json.zig");
     _ = @import("persist/boot_record.zig");
     _ = @import("persist/history.zig");

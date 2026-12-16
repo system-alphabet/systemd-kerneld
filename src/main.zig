@@ -8,6 +8,7 @@ const server_mod = @import("ipc/server.zig");
 const config_mod = @import("logic/config.zig");
 const boot_failure = @import("logic/boot_failure.zig");
 const history = @import("persist/history.zig");
+const join_namespaces = @import("logic/join_namespaces.zig");
 const boot_record = @import("persist/boot_record.zig");
 const notify_dedup = @import("notify/dedup.zig");
 const wall = @import("notify/wall.zig");
@@ -166,6 +167,23 @@ fn hookNotifyUsers(
     }
     _ = a;
     return notify(d, users, message);
+}
+
+fn hookJoinNamespaces(
+    context: *anyopaque,
+    a: Allocator,
+    pid: i64,
+    kinds: []const []const u8,
+    command: []const []const u8,
+    stdout_out: *[]const u8,
+    stderr_out: *[]const u8,
+    error_out: *[]const u8,
+) anyerror!i64 {
+    const d: *Daemon = @ptrCast(@alignCast(context));
+    const result = try join_namespaces.run(a, d.roots, pid, kinds, command, error_out);
+    stdout_out.* = result.stdout;
+    stderr_out.* = result.stderr;
+    return result.exit_code;
 }
 
 fn storeNotifyState(d: *Daemon, state: notify_dedup.State) !void {
@@ -567,6 +585,7 @@ pub fn main() !void {
     daemon.server = try server_mod.Server.init(gpa, roots.state_dir, snapshot, .{
         .context = &daemon,
         .notify_users = hookNotifyUsers,
+        .join_namespaces = hookJoinNamespaces,
     });
     defer daemon.server.deinit();
 

@@ -76,15 +76,19 @@ fn socketPath(a: Allocator, override: ?[]const u8) ![]const u8 {
     return std.fmt.allocPrint(a, "/tmp/systemd-kerneld-{d}/io.systemd.Kernel", .{uid});
 }
 
-fn makeCtx(a: Allocator, global: yazap.ArgMatches, local: ?yazap.ArgMatches) !Ctx {
-    var options = readOptions(global);
-    if (local) |matches| options = mergeOptions(options, readOptions(matches));
+fn makeCtxFromOptions(a: Allocator, options: Options) !Ctx {
     return .{
         .a = a,
         .options = options,
         .painter = .{ .options = style.Options.detect(options.plain, options.no_color) },
         .socket = try socketPath(a, options.socket),
     };
+}
+
+fn makeCtx(a: Allocator, global: yazap.ArgMatches, local: ?yazap.ArgMatches) !Ctx {
+    var options = readOptions(global);
+    if (local) |matches| options = mergeOptions(options, readOptions(matches));
+    return makeCtxFromOptions(a, options);
 }
 
 fn strerror(errno: std.os.linux.E) []const u8 {
@@ -499,6 +503,210 @@ fn runNotify(ctx: Ctx, matches: yazap.ArgMatches) !void {
     }
 }
 
+fn runListNamespaces(ctx: Ctx, matches: yazap.ArgMatches) !void {
+    var filter_pid: ?i64 = null;
+    if (matches.getSingleValue("pid")) |text| {
+        filter_pid = std.fmt.parseInt(i64, text, 10) catch
+            fatal(ctx, 2, "kernelctl: The --pid value must be an integer.", .{});
+    }
+
+    var filter_kinds: std.ArrayListUnmanaged([]const u8) = .{};
+    if (matches.getMultiValues("kind")) |values| {
+        for (values) |value| {
+            var it = std.mem.splitScalar(u8, value, ',');
+            while (it.next()) |piece| {
+                const kind = std.mem.trim(u8, piece, " \t");
+                if (kind.len > 0) try filter_kinds.append(ctx.a, kind);
+            }
+        }
+    }
+    const has_filters = filter_kinds.items.len > 0 or filter_pid != null;
+
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json and !has_filters) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.ListNamespaces", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.ListNamespaces.ReturnType, "org.systemd.kerneld.ListNamespaces", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+
+    var filtered: std.ArrayListUnmanaged(iface.Namespace) = .{};
+    for (response.namespaces) |ns| {
+        if (filter_kinds.items.len > 0) {
+            var matched = false;
+            for (filter_kinds.items) |kind| {
+                if (std.mem.eql(u8, kind, ns.kind)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) continue;
+        }
+        if (filter_pid) |want_pid| {
+            var matched = false;
+            for (ns.processes) |pid| {
+                if (pid == want_pid) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) continue;
+        }
+        try filtered.append(ctx.a, ns);
+    }
+
+    if (ctx.options.json) {
+        const raw = try std.json.stringifyAlloc(ctx.a, .{
+            .parameters = .{
+                .namespaces = filtered.items,
+                .errors = response.errors,
+            },
+        }, .{});
+        writeOut(raw);
+        writeOut("\n");
+        return;
+    }
+    writeOut(try format.namespacesBlock(ctx.a, ctx.painter, filtered.items));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runJoinNamespaces(ctx: Ctx, pid: i64, kinds: []const []const u8, command: []const []const u8) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    const params = .{ .pid = pid, .kinds = kinds, .command = command };
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.JoinNamespaces", params);
+        return;
+    }
+
+    const response = client.call(ctx.a, iface.JoinNamespaces.ReturnType, "org.systemd.kerneld.JoinNamespaces", params) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    if (response.stdout.len > 0) writeOut(response.stdout);
+    if (response.stderr.len > 0) {
+        std.io.getStdErr().writeAll(response.stderr) catch {};
+    }
+    if (response.exit_code != 0) {
+        const code: u8 = if (response.exit_code > 0 and response.exit_code < 256)
+            @intCast(response.exit_code)
+        else
+            1;
+        std.process.exit(code);
+    }
+}
+
+fn optionValue(arg: []const u8, long_name: []const u8, short_name: ?[]const u8) ?[]const u8 {
+    if (std.mem.startsWith(u8, arg, "--")) {
+        if (std.mem.eql(u8, arg, long_name)) return "";
+        if (arg.len > long_name.len + 1 and std.mem.startsWith(u8, arg, long_name) and arg[long_name.len] == '=') {
+            return arg[long_name.len + 1 ..];
+        }
+    }
+    if (short_name) |short| {
+        if (std.mem.eql(u8, arg, short)) return "";
+        if (arg.len > short.len + 1 and std.mem.startsWith(u8, arg, short) and arg[short.len] == '=') {
+            return arg[short.len + 1 ..];
+        }
+    }
+    return null;
+}
+
+/// `join-namespaces` needs to pass arbitrary command arguments through, which
+/// yazap's option parser consumes. Handle this subcommand directly from argv.
+fn handleJoinNamespaces(a: Allocator) !bool {
+    var sub_index: ?usize = null;
+    for (process_args, 0..) |arg, i| {
+        if (i > 0 and std.mem.eql(u8, arg, "join-namespaces")) {
+            sub_index = i;
+            break;
+        }
+    }
+    const si = sub_index orelse return false;
+    for (process_args[1..], 1..) |arg, i| {
+        if (i < si and (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h"))) return false;
+    }
+
+    var options: Options = .{};
+    var pid: ?i64 = null;
+    var kinds: std.ArrayListUnmanaged([]const u8) = .{};
+    var command: std.ArrayListUnmanaged([]const u8) = .{};
+    var after_separator = false;
+    var bad_arg: ?[]const u8 = null;
+    var bad_pid = false;
+
+    var i: usize = 1;
+    while (i < process_args.len) : (i += 1) {
+        const arg = process_args[i];
+        if (i == si) continue;
+        if (after_separator) {
+            try command.append(a, arg);
+            continue;
+        }
+        if (i > si and std.mem.eql(u8, arg, "--")) {
+            after_separator = true;
+            continue;
+        }
+        if (i > si and (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h"))) return false;
+
+        if (std.mem.eql(u8, arg, "--json")) {
+            options.json = true;
+        } else if (std.mem.eql(u8, arg, "--plain")) {
+            options.plain = true;
+        } else if (std.mem.eql(u8, arg, "--no-color")) {
+            options.no_color = true;
+        } else if (std.mem.eql(u8, arg, "--no-ask-password")) {
+            options.ask_password = false;
+        } else if (optionValue(arg, "--socket", null)) |value| {
+            if (value.len == 0) {
+                i += 1;
+                options.socket = if (i < process_args.len) process_args[i] else null;
+            } else {
+                options.socket = value;
+            }
+        } else if (optionValue(arg, "--pid", "-p")) |value| {
+            const text = if (value.len == 0) blk: {
+                i += 1;
+                break :blk if (i < process_args.len) process_args[i] else "";
+            } else value;
+            pid = std.fmt.parseInt(i64, text, 10) catch null;
+            bad_pid = pid == null;
+        } else if (optionValue(arg, "--kind", "-k")) |value| {
+            const text = if (value.len == 0) blk: {
+                i += 1;
+                break :blk if (i < process_args.len) process_args[i] else "";
+            } else value;
+            try kinds.append(a, text);
+        } else if (i > si and !std.mem.startsWith(u8, arg, "-")) {
+            // Accept COMMAND without an explicit separator once options end.
+            i -= 1;
+            after_separator = true;
+        } else if (i > si) {
+            bad_arg = arg;
+        }
+    }
+
+    const ctx = try makeCtxFromOptions(a, options);
+    if (bad_pid) fatal(ctx, 2, "kernelctl: The --pid value must be an integer.", .{});
+    const pid_value = pid orelse {
+        if (bad_arg) |arg| fatal(ctx, 2, "kernelctl: Invalid option or value: {s}.", .{arg});
+        fatal(ctx, 2, "kernelctl: join-namespaces requires --pid PID.", .{});
+    };
+    if (bad_arg) |arg| fatal(ctx, 2, "kernelctl: Invalid option or value: {s}.", .{arg});
+    if (command.items.len == 0) {
+        fatal(ctx, 2, "kernelctl: join-namespaces requires a command after --.", .{});
+    }
+    try runJoinNamespaces(ctx, pid_value, kinds.items, command.items);
+    return true;
+}
+
 fn runPing(ctx: Ctx) !void {
     var client = openClient(ctx);
     defer client.deinit(ctx.a);
@@ -530,6 +738,8 @@ pub fn main() !void {
         if (std.posix.getenv("KERNELD_CWD")) |dir| std.posix.chdir(dir) catch {};
     }
 
+    if (try handleJoinNamespaces(a)) return;
+
     var app = yazap.App.init(a, "kernelctl", "Query and control the kernel state daemon.");
     defer app.deinit();
 
@@ -558,6 +768,29 @@ pub fn main() !void {
         var command = app.createCommand("history", "Show recent kernel events.");
         try addCommon(&command);
         try command.addArg(yazap.Arg.singleValueOption("limit", null, "Maximum number of events."));
+        try root.addSubcommand(command);
+    }
+
+    {
+        var command = app.createCommand("list-namespaces", "List kernel namespaces and their processes.");
+        try addCommon(&command);
+        var kind_arg = yazap.Arg.multiValuesOption("kind", 'k', "Only show namespaces of this kind (default: all).", 16);
+        kind_arg.setValuesDelimiter(",");
+        try command.addArg(kind_arg);
+        try command.addArg(yazap.Arg.singleValueOption("pid", 'p', "Only show namespaces shared by this process ID."));
+        try root.addSubcommand(command);
+    }
+
+    {
+        var command = app.createCommand("join-namespaces", "Run a command inside another process's namespaces.");
+        try addCommon(&command);
+        try command.addArg(yazap.Arg.singleValueOption("pid", 'p', "Target process ID."));
+        var kind_arg = yazap.Arg.multiValuesOption("kind", 'k', "Namespace kind to join (default: all).", 16);
+        kind_arg.setValuesDelimiter(",");
+        try command.addArg(kind_arg);
+        var command_arg = yazap.Arg.positional("COMMAND", "Command and arguments to run after --.", 1);
+        command_arg.setProperty(.takes_multiple_values);
+        try command.addArg(command_arg);
         try root.addSubcommand(command);
     }
 
@@ -598,6 +831,8 @@ pub fn main() !void {
         try runMonitor(try makeCtx(a, matches, m));
     } else if (matches.subcommandMatches("notify")) |m| {
         try runNotify(try makeCtx(a, matches, m), m);
+    } else if (matches.subcommandMatches("list-namespaces")) |m| {
+        try runListNamespaces(try makeCtx(a, matches, m), m);
     } else if (matches.subcommandMatches("ping")) |m| {
         try runPing(try makeCtx(a, matches, m));
     } else {
