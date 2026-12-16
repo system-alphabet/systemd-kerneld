@@ -384,6 +384,18 @@ fn processChanges(d: *Daemon, old: *const Snapshot, new: *Snapshot) void {
             .kernel_release = new.state.running.release,
         });
     }
+    if (d.initialized and
+        !std.mem.eql(u8, d.last_health_level, "warning") and
+        std.mem.eql(u8, new.state.health.level, "warning") and
+        d.settings.notify.health_warning)
+    {
+        const message = wall.buildHealthMessage(a, new.state.running.release, new.state.health.reasons) catch "";
+        if (message.len > 0) {
+            _ = notify(d, &.{}, message) catch |err| {
+                log.warn("Health warning notification failed: {s}.", .{@errorName(err)});
+            };
+        }
+    }
     d.last_health_level = new.state.health.level;
 
     if (new.health.current_boot_crash and !d.last_crash_logged) {

@@ -108,6 +108,17 @@
           <literal>0</literal> disables reminders. Negative values are
           ignored.</para></listitem>
         </varlistentry>
+
+        <varlistentry>
+          <term><varname>HealthWarning=</varname></term>
+          <listitem><para>When true, notify all permitted users when the
+          kernel health level becomes <literal>warning</literal>. Defaults to
+          <literal>yes</literal>. When set to <literal>no</literal>, health
+          warnings are still recorded as events but no notification is sent.
+          The <varname>Enabled=</varname>, <varname>AllUsers=</varname>,
+          <varname>IncludeUsers=</varname>, and
+          <varname>ExcludeUsers=</varname> settings still apply.</para></listitem>
+        </varlistentry>
       </variablelist>
     </refsect2>
 
@@ -192,6 +203,7 @@ IncludeUsers=alice
 IncludeUsers=bob
 ExcludeUsers=root
 ReminderIntervalHours=12
+HealthWarning=yes
 
 [Require]
 SecureBoot=yes

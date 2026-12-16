@@ -94,6 +94,15 @@
           默认值为 <literal>24</literal>。值为 <literal>0</literal> 时禁用提醒。负值会被
           忽略。</para></listitem>
         </varlistentry>
+
+        <varlistentry>
+          <term><varname>HealthWarning=</varname></term>
+          <listitem><para>为真时，当内核健康级别变为 <literal>warning</literal> 时通知所有
+          被允许的用户。默认值为 <literal>yes</literal>。设置为 <literal>no</literal> 时，
+          健康警告仍会记录为事件，但不会发送通知。
+          <varname>Enabled=</varname>、<varname>AllUsers=</varname>、
+          <varname>IncludeUsers=</varname> 和 <varname>ExcludeUsers=</varname> 设置仍然适用。</para></listitem>
+        </varlistentry>
       </variablelist>
     </refsect2>
 
@@ -169,6 +178,7 @@ IncludeUsers=alice
 IncludeUsers=bob
 ExcludeUsers=root
 ReminderIntervalHours=12
+HealthWarning=yes
 
 [Require]
 SecureBoot=yes

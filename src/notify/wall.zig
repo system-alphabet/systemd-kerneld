@@ -104,6 +104,27 @@ pub fn buildMessage(a: Allocator, running_release: []const u8, target_release: [
     , .{ running_release, target_release });
 }
 
+pub fn buildHealthMessage(
+    a: Allocator,
+    running_release: []const u8,
+    reasons: []const []const u8,
+) ![]const u8 {
+    var out: std.ArrayListUnmanaged(u8) = .{};
+    const writer = out.writer(a);
+    try writer.print(
+        "Kernel health warning.\n\nRunning kernel : {s}\nHealth         : warning\n",
+        .{running_release},
+    );
+    if (reasons.len > 0) {
+        try writer.writeAll("\nReasons:\n");
+        for (reasons) |reason| {
+            try writer.print("  - {s}\n", .{reason});
+        }
+    }
+    try writer.writeAll("\nRun 'kernelctl health' for details.\n");
+    return out.items;
+}
+
 fn isAllDigits(text: []const u8) bool {
     if (text.len == 0) return false;
     for (text) |c| {

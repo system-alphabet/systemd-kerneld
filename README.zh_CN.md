@@ -78,6 +78,8 @@ KERNELD_SOCKET=/tmp/kd/io.systemd.Kernel ./zig-out/bin/kernelctl monitor
 `make install` 会把示例安装为 `/etc/systemd/kerneld.conf`；可用 `CONFDIR=` 覆盖目录。
 `/etc/systemd/kerneld.conf.d/*.conf` 中的 drop-in 会在主文件之后按字典序合并。
 `SYSTEMD_KERNELD_CONFIG` 可为测试和容器覆盖主文件路径，其 drop-in 目录为 `<path>.d`。
+当内核健康级别变为 `warning` 时，守护进程使用与内核更新通知相同的投递策略通知所有
+被允许的用户；设置 `[Notify] HealthWarning=no` 可禁用此通知。
 
 日志级别和日志目标在启动时按相同优先级解析：`--log-level`/`--log-target`，然后是
 内核命令行上的 `systemd.log_level=`/`systemd.log_target=`，然后是

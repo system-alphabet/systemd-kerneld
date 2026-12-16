@@ -18,6 +18,7 @@ pub const Config = struct {
         include_users: []const []const u8 = &.{},
         exclude_users: []const []const u8 = &.{},
         reminder_interval_hours: i64 = 24,
+        health_warning: bool = true,
     };
 
     pub const Require = struct {
@@ -121,6 +122,8 @@ fn applyKey(a: Allocator, section: []const u8, key: []const u8, value: []const u
             appendList(a, &builder.exclude_users, value);
         } else if (std.mem.eql(u8, key, "ReminderIntervalHours")) {
             config.notify.reminder_interval_hours = parseNonNegative(value) orelse config.notify.reminder_interval_hours;
+        } else if (std.mem.eql(u8, key, "HealthWarning")) {
+            config.notify.health_warning = parseBool(value) orelse config.notify.health_warning;
         }
     } else if (std.mem.eql(u8, section, "Require")) {
         if (std.mem.eql(u8, key, "SecureBoot")) {
@@ -294,6 +297,7 @@ test "configuration merges main file and drop-ins" {
         \\[Notify]
         \\Enabled=on
         \\ExcludeUsers=root
+        \\HealthWarning=no
         \\
     });
 
@@ -307,6 +311,7 @@ test "configuration merges main file and drop-ins" {
     try testing.expectEqualStrings("carol", config.notify.include_users[2]);
     try testing.expectEqual(@as(usize, 1), config.notify.exclude_users.len);
     try testing.expectEqualStrings("root", config.notify.exclude_users[0]);
+    try testing.expect(!config.notify.health_warning);
     try testing.expect(config.require.secure_boot);
     try testing.expectEqual(@as(i64, 26), config.require.minimum_microcode_revision);
     try testing.expectEqual(@as(usize, 1), config.forbid_taint_reasons.len);

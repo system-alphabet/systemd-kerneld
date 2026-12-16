@@ -86,7 +86,10 @@ as `/etc/systemd/kerneld.conf`; override the directory with `CONFDIR=`.
 Drop-ins in
 `/etc/systemd/kerneld.conf.d/*.conf` are merged after the main file in
 lexicographic order. `SYSTEMD_KERNELD_CONFIG` overrides the main file path for
-tests and containers, and its drop-in directory is `<path>.d`.
+tests and containers, and its drop-in directory is `<path>.d`. When the kernel
+health level becomes `warning`, the daemon notifies all permitted users using
+the same delivery policy as kernel-update notifications; set
+`[Notify] HealthWarning=no` to disable this notification.
 
 Log level and log target are resolved at startup, in the same priority order:
 `--log-level`/`--log-target`, then `systemd.log_level=`/`systemd.log_target=`
