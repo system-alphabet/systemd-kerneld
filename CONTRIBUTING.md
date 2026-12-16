@@ -54,18 +54,18 @@ need root. It installs the binaries into `zig-out/bin` before running.
   newer `zig` from `PATH`.
 - `kernelctl` is a varlink client only. It must not read `/proc`, `/sys`, or
   `/boot` directly.
-- Probe filesystem access belongs in `src/state/` and must go through
-  `src/state/roots.zig` so that `KERNELD_*_ROOT` fixtures continue to work.
-- Keep all ANSI styling in `src/cli/style.zig` and output formatting in
-  `src/cli/format.zig`.
+- Probe filesystem access belongs in `src/systemd-kerneld/state/` and must go through
+  `src/systemd-kerneld/state/roots.zig` so that `KERNELD_*_ROOT` fixtures continue to work.
+- Keep all ANSI styling in `src/lib/style.zig` and output formatting in
+  `src/kernelctl/format.zig`.
 - Configuration is reporting-only. Do not make the daemon change kernel,
   boot-loader, or host state from `kerneld.conf`.
-- Use the `DetectionError` reasons from `src/state/errors.zig`. Never emit a
+- Use the `DetectionError` reasons from `src/systemd-kerneld/state/errors.zig`. Never emit a
   bare `Unknown`.
 - User-facing strings are American English.
 - If you change `interfaces/org.systemd.kerneld.varlink`, run
   `./.zig-toolchain/ziglang/zig build generate` and include the regenerated
-  `src/ipc/generated/org.systemd.kerneld.zig`. Do not edit generated files by
+  `src/lib/ipc/generated/org.systemd.kerneld.zig`. Do not edit generated files by
   hand.
 - Run `zig fmt` on the files you changed.
 

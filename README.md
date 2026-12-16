@@ -27,7 +27,7 @@ the Python package `ziglang==0.14.1` and copies its `ziglang/` directory to
   optional journal socket path so `KERNELD_RUN_ROOT` also redirects journald.
 - `vendor/zig-varlink` vendored in-tree because upstream has no Zig 0.14
   release; the 0.13 sources were adapted for Zig 0.14 (`@typeInfo` tags and
-  pointer-size enum names). `src/ipc/generated/` is checked in so a normal
+  pointer-size enum names). `src/lib/ipc/generated/` is checked in so a normal
   build does not re-run the scanner.
 
 ## Build, test, run
@@ -133,7 +133,7 @@ raw varlink response), `--plain` (no color or emoji), `--no-color` (no color),
 `--no-ask-password` (never run through polkit), and `--socket PATH`. `monitor`
 always streams events. Color is also disabled when stdout is not a TTY or
 `NO_COLOR` is set; emoji are disabled for `--plain` and `TERM=dumb`. Styling is
-centralized in `src/cli/style.zig`.
+centralized in `src/lib/style.zig`.
 
 `varlinkctl introspect /run/systemd/io.systemd.Kernel` works and lists the
 full interface, including the standard `org.varlink.service` methods.
@@ -200,7 +200,7 @@ Deviations from the original implementation contract:
 8. The original contract says the daemon never emits color. A later
    requirement makes the daemon's console log target color messages by
    severity when stderr is a TTY, so that rule applies to `kernelctl` output
-   and to daemon console logging through the shared `src/cli/style.zig`
+   and to daemon console logging through the shared `src/lib/style.zig`
    policy.
 
 ## Contributing

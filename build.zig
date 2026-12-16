@@ -42,18 +42,26 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const lib = b.addModule("lib", .{
+        .root_source_file = b.path("src/lib/lib.zig"),
+        .imports = &.{
+            .{ .name = "ansi_term", .module = ansi_term },
+        },
+    });
+
     const kernel_interface = b.createModule(.{
-        .root_source_file = b.path("src/ipc/generated/org.systemd.kerneld.zig"),
+        .root_source_file = b.path("src/lib/ipc/generated/org.systemd.kerneld.zig"),
     });
 
     const daemon = b.addExecutable(.{
         .name = "systemd-kerneld",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
+            .root_source_file = b.path("src/systemd-kerneld/main.zig"),
             .target = target,
             .optimize = optimize,
         }),
     });
+    daemon.root_module.addImport("lib", lib);
     daemon.root_module.addImport("varlink", varlink);
     daemon.root_module.addImport("kernelInterface", kernel_interface);
     daemon.root_module.addImport("journalz", journalz);
@@ -63,11 +71,12 @@ pub fn build(b: *std.Build) void {
     const ctl = b.addExecutable(.{
         .name = "kernelctl",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/kernelctl.zig"),
+            .root_source_file = b.path("src/kernelctl/main.zig"),
             .target = target,
             .optimize = optimize,
         }),
     });
+    ctl.root_module.addImport("lib", lib);
     ctl.root_module.addImport("yazap", yazap);
     ctl.root_module.addImport("ansi_term", ansi_term);
     ctl.root_module.addImport("varlink", varlink);
@@ -90,6 +99,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
+    unit_tests.root_module.addImport("lib", lib);
     unit_tests.root_module.addImport("varlink", varlink);
     unit_tests.root_module.addImport("kernelInterface", kernel_interface);
     unit_tests.root_module.addImport("yazap", yazap);
@@ -119,7 +129,7 @@ pub fn build(b: *std.Build) void {
     const generate = b.step("generate", "Regenerate the varlink bindings");
     const generate_run = b.addRunArtifact(scanner);
     generate_run.addFileArg(b.path("interfaces/org.systemd.kerneld.varlink"));
-    generate_run.addArg("src/ipc/generated/org.systemd.kerneld.zig");
+    generate_run.addArg("src/lib/ipc/generated/org.systemd.kerneld.zig");
     generate_run.setCwd(b.path("."));
     generate.dependOn(&generate_run.step);
 }

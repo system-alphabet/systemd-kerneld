@@ -24,7 +24,7 @@
   发行版面向 Zig 0.16/0.17。唯一的本地改动是可选的 journal 套接字路径，使
   `KERNELD_RUN_ROOT` 也能重定向 journald。
 - `vendor/zig-varlink`：因上游没有 Zig 0.14 发行版而内置；0.13 源码已适配 Zig
-  0.14（`@typeInfo` 标签和指针大小枚举名）。`src/ipc/generated/` 已签入，
+  0.14（`@typeInfo` 标签和指针大小枚举名）。`src/lib/ipc/generated/` 已签入，
   因此常规构建不会重新运行扫描器。
 
 ## 构建、测试与运行
@@ -121,7 +121,7 @@ kernelctl ping
 （无颜色和表情符号）、`--no-color`（无颜色）、`--no-ask-password`（绝不通过
 polkit 运行）和 `--socket PATH`。`monitor` 始终流式输出事件。stdout 不是 TTY 或
 设置了 `NO_COLOR` 时也会禁用颜色；`--plain` 和 `TERM=dumb` 会禁用表情符号。
-样式集中实现在 `src/cli/style.zig`。
+样式集中实现在 `src/lib/style.zig`。
 
 `varlinkctl introspect /run/systemd/io.systemd.Kernel` 可用，并会列出完整接口，
 包括标准的 `org.varlink.service` 方法。
@@ -174,7 +174,7 @@ polkit 运行）和 `--socket PATH`。`monitor` 始终流式输出事件。stdou
    回退。
 8. 原始约定规定守护进程从不输出颜色。后续要求使守护进程的控制台日志目标在 stderr
    是 TTY 时按严重程度着色，因此该规则适用于 `kernelctl` 输出，也适用于通过共享
-   `src/cli/style.zig` 策略输出的守护进程控制台日志。
+   `src/lib/style.zig` 策略输出的守护进程控制台日志。
 
 ## 参与贡献
 

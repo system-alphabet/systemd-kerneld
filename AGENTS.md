@@ -13,7 +13,7 @@ the pinned dependencies and the vendored zig-varlink.
 ./.zig-toolchain/ziglang/zig build            # binaries -> zig-out/bin, units -> zig-out/share/systemd-kerneld
 ./.zig-toolchain/ziglang/zig build test       # unit + fixture tests
 ./.zig-toolchain/ziglang/zig build integration
-./.zig-toolchain/ziglang/zig build generate   # interfaces/*.varlink -> src/ipc/generated/*.zig
+./.zig-toolchain/ziglang/zig build generate   # interfaces/*.varlink -> src/lib/ipc/generated/*.zig
 make -C man                                   # English + zh_CN man pages -> man/build (needs xsltproc)
 ```
 
@@ -75,7 +75,7 @@ the user promptly and let the user decide whether to clean them up.
 ## Architecture
 
 - Wire contract: `interfaces/org.systemd.kerneld.varlink`.
-  `src/ipc/generated/org.systemd.kerneld.zig` is checked in and generated;
+  `src/lib/ipc/generated/org.systemd.kerneld.zig` is checked in and generated;
   regenerate it after interface edits, never edit it by hand.
 - `kernelctl` is a varlink client only and must not read `/proc` or `/boot`
   directly. The daemon answers from an in-memory snapshot refreshed by a
@@ -83,22 +83,22 @@ the user promptly and let the user decide whether to clean them up.
   `/usr/lib/modules`, and efivarfs only shorten the wait for the next refresh
   (debounced); the timer remains the fallback for lost events and firmware
   writes that bypass the VFS.
-- All probe filesystem access must go through `src/state/roots.zig` (`Roots`),
+- All probe filesystem access must go through `src/systemd-kerneld/state/roots.zig` (`Roots`),
   never hardcoded `/proc`, `/sys`, or `/boot`. `KERNELD_{PROC,SYS,BOOT,
   EFIVARS,RUN,DEV,ROOT}_ROOT` redirect probes at fixtures; `KERNELD_SOCKET`,
   `KERNELD_STATE_DIR`, and `KERNELD_PROBE_INTERVAL_SEC` configure runtime.
-- All ANSI styling lives in `src/cli/style.zig`; output formatting lives in
-  `src/cli/format.zig`. Color is disabled when the target stream is not a TTY
+- All ANSI styling lives in `src/lib/style.zig`; output formatting lives in
+  `src/kernelctl/format.zig`. Color is disabled when the target stream is not a TTY
   or `NO_COLOR` is set; the daemon's console log target checks stderr. Emoji
   are disabled for `--plain` and `TERM=dumb`.
-- Log level and target resolution live in `src/daemon/logging.zig`. The
+- Log level and target resolution live in `src/systemd-kerneld/daemon/logging.zig`. The
   priority is `--log-level`/`--log-target`, then `systemd.log_level=`/
   `systemd.log_target=` on the kernel command line, then
   `SYSTEMD_LOG_LEVEL`/`SYSTEMD_LOG_TARGET`, then `[Manager] LogLevel=`/
   `LogTarget=` in `/etc/systemd/system.conf` and its drop-ins. The journal
   backend uses the vendored `journalz` library.
 - All user-facing strings are American English. Never emit a bare `Unknown`;
-  probe failures are `DetectionError` variants from `src/state/errors.zig`.
+  probe failures are `DetectionError` variants from `src/systemd-kerneld/state/errors.zig`.
 - Configuration is reporting-only and is read at startup from
   `/etc/systemd/kerneld.conf` plus `/etc/systemd/kerneld.conf.d/*.conf`
   (lexicographic order, scalar keys last-wins, list keys appended and
