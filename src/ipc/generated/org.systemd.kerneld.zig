@@ -56,6 +56,30 @@ pub const description =
     \\  summary: string,
     \\  kernel_release: string
     \\)
+    \\# A loaded Linux kernel module.
+    \\type KernelModule (
+    \\  name: string,
+    \\  size: int,
+    \\  refcount: int,
+    \\  dependencies: []string,
+    \\  state: string,
+    \\  tainted: bool
+    \\)
+    \\# A kernel command-line or module parameter.
+    \\type KernelParameter (
+    \\  name: string,
+    \\  value: string,
+    \\  scope: string,
+    \\  module: string
+    \\)
+    \\# State of kexec and kdump (the kexec crash kernel).
+    \\type KexecStatus (
+    \\  kexec_loaded: bool,
+    \\  crash_loaded: bool,
+    \\  crash_size: int,
+    \\  load_disabled: bool,
+    \\  crashkernel: string
+    \\)
     \\# A Linux kernel namespace shared by a group of processes.
     \\type Namespace (
     \\  kind: string,
@@ -94,6 +118,12 @@ pub const description =
     \\# is empty. Respects notification de-duplication unless message is provided.
     \\# Only callers with access to the daemon socket are accepted.
     \\method NotifyUsers(users: []string, message: ?string) -> (delivered: int)
+    \\# Returns the loaded kernel modules and their basic diagnostics.
+    \\method ListModules() -> (modules: []KernelModule, errors: []DetectionError)
+    \\# Returns kernel command-line parameters and module parameters.
+    \\method ListParams() -> (params: []KernelParameter, errors: []DetectionError)
+    \\# Returns the kexec and kdump status and the crashkernel reservation parameter.
+    \\method GetKexec() -> (kexec: KexecStatus, errors: []DetectionError)
     \\# Returns every kernel namespace visible through /proc, grouped by kind and inode.
     \\method ListNamespaces() -> (namespaces: []Namespace, errors: []DetectionError)
     \\# Runs a command inside the namespaces of a target process. An empty kinds list
@@ -151,6 +181,27 @@ pub const Event = struct {
     severity: []const u8,
     summary: []const u8,
     kernel_release: []const u8,
+};
+pub const KernelModule = struct {
+    name: []const u8,
+    size: i64,
+    refcount: i64,
+    dependencies: []const []const u8,
+    state: []const u8,
+    tainted: bool,
+};
+pub const KernelParameter = struct {
+    name: []const u8,
+    value: []const u8,
+    scope: []const u8,
+    module: []const u8,
+};
+pub const KexecStatus = struct {
+    kexec_loaded: bool,
+    crash_loaded: bool,
+    crash_size: i64,
+    load_disabled: bool,
+    crashkernel: []const u8,
 };
 pub const Namespace = struct {
     kind: []const u8,
@@ -242,6 +293,27 @@ pub const NotifyUsers = struct {
     };
     pub const ReturnType = struct {
         delivered: i64,
+    };
+};
+pub const ListModules = struct {
+    pub const Parameters = struct {};
+    pub const ReturnType = struct {
+        modules: []const KernelModule,
+        errors: []const DetectionError,
+    };
+};
+pub const ListParams = struct {
+    pub const Parameters = struct {};
+    pub const ReturnType = struct {
+        params: []const KernelParameter,
+        errors: []const DetectionError,
+    };
+};
+pub const GetKexec = struct {
+    pub const Parameters = struct {};
+    pub const ReturnType = struct {
+        kexec: KexecStatus,
+        errors: []const DetectionError,
     };
 };
 pub const ListNamespaces = struct {

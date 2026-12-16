@@ -27,6 +27,7 @@ test {
     _ = @import("state/virtualization.zig");
     _ = @import("state/capabilities.zig");
     _ = @import("state/namespaces.zig");
+    _ = @import("state/kexec.zig");
     _ = @import("daemon/inotify.zig");
     _ = @import("daemon/logging.zig");
     _ = @import("logic/update.zig");

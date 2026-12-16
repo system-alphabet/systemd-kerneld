@@ -341,6 +341,108 @@ pub fn bootHistoryBlock(a: Allocator, painter: style.Painter, records: []const [
     return b.done();
 }
 
+fn sizeText(a: Allocator, bytes: i64) ![]const u8 {
+    if (bytes < 1024) return std.fmt.allocPrint(a, "{d} B", .{bytes});
+    const kib = @as(f64, @floatFromInt(bytes)) / 1024.0;
+    if (kib < 1024.0) return std.fmt.allocPrint(a, "{d:.1} KiB", .{kib});
+    return std.fmt.allocPrint(a, "{d:.1} MiB", .{kib / 1024.0});
+}
+
+pub fn kexecBlock(a: Allocator, painter: style.Painter, kexec: iface.KexecStatus) ![]const u8 {
+    var b: Builder = .{ .a = a, .painter = painter };
+    try b.add(try painter.bold(a, "Kexec and kdump:"));
+    try b.add("\n");
+
+    const kexec_state = if (kexec.kexec_loaded)
+        try painter.green(a, "loaded")
+    else
+        try painter.dim(a, "not loaded");
+    try b.add(try std.fmt.allocPrint(a, "  {s:<20}: {s}\n", .{ "Kexec loaded", kexec_state }));
+
+    const kdump_state = if (kexec.crash_loaded)
+        try painter.green(a, "loaded")
+    else
+        try painter.yellow(a, "not loaded");
+    try b.add(try std.fmt.allocPrint(a, "  {s:<20}: {s}\n", .{ "Kdump loaded", kdump_state }));
+
+    try b.add(try std.fmt.allocPrint(a, "  {s:<20}: {s}\n", .{
+        "Crash kernel size",
+        try sizeText(a, kexec.crash_size),
+    }));
+
+    const crashkernel = if (kexec.crashkernel.len > 0)
+        kexec.crashkernel
+    else
+        try painter.dim(a, "not configured");
+    try b.add(try std.fmt.allocPrint(a, "  {s:<20}: {s}\n", .{ "Crashkernel param", crashkernel }));
+
+    const loading = if (kexec.load_disabled)
+        try painter.yellow(a, "disabled")
+    else
+        try painter.green(a, "enabled");
+    try b.add(try std.fmt.allocPrint(a, "  {s:<20}: {s}\n", .{ "Kexec loading", loading }));
+    return b.done();
+}
+
+pub fn modulesBlock(a: Allocator, painter: style.Painter, modules: []const iface.KernelModule) ![]const u8 {
+    var b: Builder = .{ .a = a, .painter = painter };
+    if (modules.len == 0) {
+        try b.add("No loaded kernel modules found.\n");
+        return b.done();
+    }
+    try b.add(try painter.bold(a, "Kernel modules:"));
+    try b.add("\n");
+    for (modules) |module| {
+        const name = try painter.cyan(a, module.name);
+        const state = if (std.mem.eql(u8, module.state, "Live"))
+            try painter.green(a, module.state)
+        else
+            try painter.yellow(a, module.state);
+        var deps_text: []const u8 = "-";
+        if (module.dependencies.len > 0) {
+            deps_text = try std.mem.join(a, ",", module.dependencies);
+        }
+        const deps = try painter.dim(a, deps_text);
+        var suffix: []const u8 = "";
+        if (module.tainted) {
+            suffix = try painter.yellow(a, "  tainted");
+        }
+        try b.add(try std.fmt.allocPrint(a, "  {s:<28} {s:>10}  refcount {d}  {s}  deps: {s}{s}\n", .{
+            name,
+            try sizeText(a, module.size),
+            module.refcount,
+            state,
+            deps,
+            suffix,
+        }));
+    }
+    return b.done();
+}
+
+pub fn paramsBlock(a: Allocator, painter: style.Painter, params: []const iface.KernelParameter) ![]const u8 {
+    var b: Builder = .{ .a = a, .painter = painter };
+    if (params.len == 0) {
+        try b.add("No kernel parameters found.\n");
+        return b.done();
+    }
+    try b.add(try painter.bold(a, "Kernel parameters:"));
+    try b.add("\n");
+    for (params) |param| {
+        var label: []const u8 = "cmdline";
+        if (std.mem.eql(u8, param.scope, "module")) {
+            label = std.fmt.allocPrint(a, "module {s}", .{param.module}) catch "module";
+        }
+        const colored_label = try painter.dim(a, label);
+        const name = try painter.cyan(a, param.name);
+        if (param.value.len > 0) {
+            try b.add(try std.fmt.allocPrint(a, "  [{s}] {s}={s}\n", .{ colored_label, name, param.value }));
+        } else {
+            try b.add(try std.fmt.allocPrint(a, "  [{s}] {s}\n", .{ colored_label, name }));
+        }
+    }
+    return b.done();
+}
+
 pub fn namespacesBlock(a: Allocator, painter: style.Painter, namespaces: []const iface.Namespace) ![]const u8 {
     var b: Builder = .{ .a = a, .painter = painter };
     if (namespaces.len == 0) {

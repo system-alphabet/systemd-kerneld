@@ -128,6 +128,15 @@
       </varlistentry>
 
       <varlistentry>
+        <term><command>kexec</command></term>
+        <listitem><para>Show whether a kexec kernel image and the kdump
+        crash kernel are loaded, the reserved crash kernel size,
+        whether kexec loading is disabled, and the
+        <literal>crashkernel=</literal> parameter from the kernel command
+        line.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><command>history</command> <optional><option>--limit=<replaceable>N</replaceable></option></optional></term>
         <listitem><para>Show recent kernel events. <option>--limit=</option>
         selects how many events to return; the default is 50 and the value
@@ -153,7 +162,24 @@
         <literal>security_changed</literal>,
         <literal>health_changed</literal>, <literal>kernel_crash</literal>,
         <literal>kernel_oops</literal>, <literal>hardware_error</literal>,
-        and <literal>fallback</literal>.</para></listitem>
+        <literal>kexec_loaded</literal>, <literal>kexec_unloaded</literal>,
+        <literal>kdump_loaded</literal>, <literal>kdump_unloaded</literal>,
+        <literal>kdump_crash_size_changed</literal>, and
+        <literal>fallback</literal>.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>list-modules</command></term>
+        <listitem><para>List the loaded kernel modules from
+        <filename>/proc/modules</filename>, including size, reference count,
+        dependencies, state, and the sysfs taint flag.</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>list-params</command></term>
+        <listitem><para>List kernel command-line parameters from
+        <filename>/proc/cmdline</filename> and module parameters from
+        <filename>/sys/module/<replaceable>NAME</replaceable>/parameters</filename>.</para></listitem>
       </varlistentry>
 
       <varlistentry>

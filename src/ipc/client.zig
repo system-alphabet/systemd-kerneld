@@ -193,6 +193,15 @@ pub const Client = struct {
                 .message = message,
             });
         }
+        pub fn listModules(c: *Client, a: Allocator) !iface.ListModules.ReturnType {
+            return c.call(a, iface.ListModules.ReturnType, "org.systemd.kerneld.ListModules", .{});
+        }
+        pub fn listParams(c: *Client, a: Allocator) !iface.ListParams.ReturnType {
+            return c.call(a, iface.ListParams.ReturnType, "org.systemd.kerneld.ListParams", .{});
+        }
+        pub fn getKexec(c: *Client, a: Allocator) !iface.GetKexec.ReturnType {
+            return c.call(a, iface.GetKexec.ReturnType, "org.systemd.kerneld.GetKexec", .{});
+        }
         pub fn listNamespaces(c: *Client, a: Allocator) !iface.ListNamespaces.ReturnType {
             return c.call(a, iface.ListNamespaces.ReturnType, "org.systemd.kerneld.ListNamespaces", .{});
         }

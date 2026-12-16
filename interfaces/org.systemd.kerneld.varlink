@@ -58,6 +58,33 @@ type Event (
   kernel_release: string
 )
 
+# A loaded Linux kernel module.
+type KernelModule (
+  name: string,
+  size: int,
+  refcount: int,
+  dependencies: []string,
+  state: string,
+  tainted: bool
+)
+
+# A kernel command-line or module parameter.
+type KernelParameter (
+  name: string,
+  value: string,
+  scope: string,
+  module: string
+)
+
+# State of kexec and kdump (the kexec crash kernel).
+type KexecStatus (
+  kexec_loaded: bool,
+  crash_loaded: bool,
+  crash_size: int,
+  load_disabled: bool,
+  crashkernel: string
+)
+
 # A Linux kernel namespace shared by a group of processes.
 type Namespace (
   kind: string,
@@ -109,6 +136,15 @@ method Monitor() -> (event: Event)
 # is empty. Respects notification de-duplication unless message is provided.
 # Only callers with access to the daemon socket are accepted.
 method NotifyUsers(users: []string, message: ?string) -> (delivered: int)
+
+# Returns the loaded kernel modules and their basic diagnostics.
+method ListModules() -> (modules: []KernelModule, errors: []DetectionError)
+
+# Returns kernel command-line parameters and module parameters.
+method ListParams() -> (params: []KernelParameter, errors: []DetectionError)
+
+# Returns the kexec and kdump status and the crashkernel reservation parameter.
+method GetKexec() -> (kexec: KexecStatus, errors: []DetectionError)
 
 # Returns every kernel namespace visible through /proc, grouped by kind and inode.
 method ListNamespaces() -> (namespaces: []Namespace, errors: []DetectionError)

@@ -102,9 +102,12 @@ kernelctl reboot              重启要求及原因
 kernelctl health              健康级别、污点、最近事件
 kernelctl security            安全状态
 kernelctl capabilities        能力矩阵
+kernelctl kexec               kexec 与 kdump 状态
 kernelctl history [--limit N] 最近事件，最新在前
 kernelctl boot-history        启动、崩溃、回退和重启记录
 kernelctl monitor             流式输出 Monitor 事件，守护进程重启后重新连接
+kernelctl list-modules        已加载内核模块及其诊断信息
+kernelctl list-params         内核命令行和模块参数
 kernelctl list-namespaces [--kind KIND]... [--pid PID]
                               内核命名空间及其进程
 kernelctl join-namespaces --pid PID [--kind KIND]... -- COMMAND...

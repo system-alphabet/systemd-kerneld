@@ -96,15 +96,21 @@
     <literal>reboot_completed</literal>、<literal>microcode_updated</literal>、
     <literal>security_changed</literal>、<literal>health_changed</literal>、
     <literal>kernel_crash</literal>、<literal>kernel_oops</literal>、
-    <literal>hardware_error</literal> 和 <literal>fallback</literal>。</para>
+    <literal>hardware_error</literal>、<literal>kexec_loaded</literal>、
+    <literal>kexec_unloaded</literal>、<literal>kdump_loaded</literal>、
+    <literal>kdump_unloaded</literal>、<literal>kdump_crash_size_changed</literal>
+    和 <literal>fallback</literal>。</para>
 
     <para>varlink 接口提供
     <literal>GetState</literal>、<literal>GetRunning</literal>、
     <literal>GetBootTarget</literal>、<literal>GetInstalled</literal>、
     <literal>GetRebootRequired</literal>、<literal>GetHealth</literal>、
     <literal>GetCapabilities</literal>、<literal>GetSecurity</literal>、
-    <literal>GetHistory</literal>、<literal>GetBootHistory</literal>、
-    <literal>Monitor</literal>、<literal>NotifyUsers</literal> 和
+    <literal>GetKexec</literal>、<literal>GetHistory</literal>、
+    <literal>GetBootHistory</literal>、
+    <literal>Monitor</literal>、<literal>NotifyUsers</literal>、
+    <literal>ListModules</literal>、<literal>ListParams</literal>、
+    <literal>ListNamespaces</literal>、<literal>JoinNamespaces</literal> 和
     <literal>Ping</literal>。使用 <command>varlinkctl introspect</command> 检查完整接口。</para>
   </refsect1>
 

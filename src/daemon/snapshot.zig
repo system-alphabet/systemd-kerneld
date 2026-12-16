@@ -12,6 +12,8 @@ const health_mod = @import("../state/health.zig");
 const security_mod = @import("../state/security.zig");
 const capabilities_mod = @import("../state/capabilities.zig");
 const namespaces_mod = @import("../state/namespaces.zig");
+const modules_mod = @import("../state/modules.zig");
+const kexec_mod = @import("../state/kexec.zig");
 const virtualization_mod = @import("../state/virtualization.zig");
 const identity = @import("../state/identity.zig");
 const pair = @import("../state/pair.zig");
@@ -39,6 +41,9 @@ pub const Snapshot = struct {
     installed: []const iface.KernelIdentity,
     boot_target: iface.KernelIdentity,
     namespaces: []const iface.Namespace,
+    modules: []const iface.KernelModule,
+    parameters: []const iface.KernelParameter,
+    kexec: kexec_mod.Info,
 
     pub fn destroy(self: *Snapshot, gpa: Allocator) void {
         self.arena.deinit();
@@ -115,6 +120,9 @@ pub fn collect(gpa: Allocator, roots: roots_mod.Roots, config: config_mod.Config
         .service_interval_ms = options.service_interval_ms,
     }, &errs);
     const namespaces = namespaces_mod.probe(a, roots, &errs);
+    const loaded_modules = modules_mod.probeLoaded(a, roots, &errs);
+    const parameters = modules_mod.probeParameters(a, roots, &errs);
+    const kexec = kexec_mod.probe(a, roots, &errs);
 
     const removed = update.runningRemoved(installed, running.identity);
     const newer = update.newerInstalled(installed, running.identity);
@@ -164,6 +172,9 @@ pub fn collect(gpa: Allocator, roots: roots_mod.Roots, config: config_mod.Config
     self.installed = installed;
     self.boot_target = boot_target;
     self.namespaces = namespaces;
+    self.modules = loaded_modules;
+    self.parameters = parameters;
+    self.kexec = kexec;
     return self;
 }
 

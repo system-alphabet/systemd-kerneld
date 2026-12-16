@@ -192,6 +192,39 @@ const Interface = struct {
         }
     }
 
+    pub fn handleListModules(context: *@This(), parameters: iface.ListModules.Parameters, request_context: anytype) !void {
+        _ = parameters;
+        const snapshot = context.server.snapshot;
+        try request_context.serializeResponse(.{
+            .modules = snapshot.modules,
+            .errors = snapshot.errors,
+        });
+    }
+
+    pub fn handleListParams(context: *@This(), parameters: iface.ListParams.Parameters, request_context: anytype) !void {
+        _ = parameters;
+        const snapshot = context.server.snapshot;
+        try request_context.serializeResponse(.{
+            .params = snapshot.parameters,
+            .errors = snapshot.errors,
+        });
+    }
+
+    pub fn handleGetKexec(context: *@This(), parameters: iface.GetKexec.Parameters, request_context: anytype) !void {
+        _ = parameters;
+        const snapshot = context.server.snapshot;
+        try request_context.serializeResponse(.{
+            .kexec = .{
+                .kexec_loaded = snapshot.kexec.kexec_loaded,
+                .crash_loaded = snapshot.kexec.crash_loaded,
+                .crash_size = snapshot.kexec.crash_size,
+                .load_disabled = snapshot.kexec.load_disabled,
+                .crashkernel = snapshot.kexec.crashkernel,
+            },
+            .errors = snapshot.errors,
+        });
+    }
+
     pub fn handleListNamespaces(context: *@This(), parameters: iface.ListNamespaces.Parameters, request_context: anytype) !void {
         _ = parameters;
         const snapshot = context.server.snapshot;

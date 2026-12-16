@@ -103,6 +103,16 @@ test "varlink round trip, CLI formatting and monitor stream" {
     const history = try runCli(a, cli_exe, &env, &.{ "history", "--limit", "5" });
     try testing.expectEqual(@as(?u8, 0), exitCode(history.term));
 
+    const kexec = try runCli(a, cli_exe, &env, &.{ "kexec", "--json" });
+    try testing.expectEqual(@as(?u8, 0), exitCode(kexec.term));
+    const kexec_parsed = try std.json.parseFromSlice(std.json.Value, a, kexec.stdout, .{});
+    const kexec_params = kexec_parsed.value.object.get("parameters") orelse return error.InvalidResponse;
+    const kexec_status = kexec_params.object.get("kexec") orelse return error.InvalidResponse;
+    try testing.expect(kexec_status.object.get("kexec_loaded") != null);
+    try testing.expect(kexec_status.object.get("crash_loaded") != null);
+    try testing.expect(kexec_status.object.get("crash_size") != null);
+    try testing.expect(kexec_params.object.get("errors") != null);
+
     const boot_history = try runCli(a, cli_exe, &env, &.{ "boot-history", "--json" });
     try testing.expectEqual(@as(?u8, 0), exitCode(boot_history.term));
     const boot_parsed = try std.json.parseFromSlice(std.json.Value, a, boot_history.stdout, .{});

@@ -112,9 +112,12 @@ kernelctl reboot              reboot requirement and reasons
 kernelctl health              health level, taint, recent events
 kernelctl security            security state
 kernelctl capabilities        capability matrix
+kernelctl kexec               kexec and kdump status
 kernelctl history [--limit N] recent events, newest first
 kernelctl boot-history        boot, crash, fallback and reboot records
 kernelctl monitor             stream Monitor events, reconnecting on restart
+kernelctl list-modules        loaded kernel modules and diagnostics
+kernelctl list-params         kernel command-line and module parameters
 kernelctl list-namespaces [--kind KIND]... [--pid PID]
                               kernel namespaces and their processes
 kernelctl join-namespaces --pid PID [--kind KIND]... -- COMMAND...

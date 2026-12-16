@@ -503,6 +503,63 @@ fn runNotify(ctx: Ctx, matches: yazap.ArgMatches) !void {
     }
 }
 
+fn runKexec(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.GetKexec", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.GetKexec.ReturnType, "org.systemd.kerneld.GetKexec", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.kexecBlock(ctx.a, ctx.painter, response.kexec));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runListModules(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.ListModules", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.ListModules.ReturnType, "org.systemd.kerneld.ListModules", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.modulesBlock(ctx.a, ctx.painter, response.modules));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
+fn runListParams(ctx: Ctx) !void {
+    var client = openClient(ctx);
+    defer client.deinit(ctx.a);
+    if (ctx.options.json) {
+        try rawOut(ctx, &client, "org.systemd.kerneld.ListParams", .{});
+        return;
+    }
+    const response = client.call(ctx.a, iface.ListParams.ReturnType, "org.systemd.kerneld.ListParams", .{}) catch |err| {
+        reportError(ctx, &client, err);
+        std.process.exit(1);
+    };
+    writeOut(try format.paramsBlock(ctx.a, ctx.painter, response.params));
+    for (response.errors) |detection_error| {
+        const field = try ctx.painter.dim(ctx.a, detection_error.field);
+        const reason = try ctx.painter.yellow(ctx.a, detection_error.reason);
+        writeOut(try std.fmt.allocPrint(ctx.a, "  {s:<28} {s}\n", .{ field, reason }));
+    }
+}
+
 fn runListNamespaces(ctx: Ctx, matches: yazap.ArgMatches) !void {
     var filter_pid: ?i64 = null;
     if (matches.getSingleValue("pid")) |text| {
@@ -755,8 +812,11 @@ pub fn main() !void {
         .{ "health", "Show kernel health." },
         .{ "security", "Show kernel security state." },
         .{ "capabilities", "Show the kernel capability matrix." },
+        .{ "kexec", "Show kexec and kdump status." },
         .{ "boot-history", "Show boot, crash and fallback records." },
         .{ "monitor", "Stream kernel events." },
+        .{ "list-modules", "List loaded kernel modules." },
+        .{ "list-params", "List kernel and module parameters." },
         .{ "ping", "Check that the daemon is reachable." },
     }) |spec| {
         var command = app.createCommand(spec[0], spec[1]);
@@ -823,6 +883,8 @@ pub fn main() !void {
         try runSecurity(try makeCtx(a, matches, m));
     } else if (matches.subcommandMatches("capabilities")) |m| {
         try runCapabilities(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("kexec")) |m| {
+        try runKexec(try makeCtx(a, matches, m));
     } else if (matches.subcommandMatches("history")) |m| {
         try runHistory(try makeCtx(a, matches, m), m);
     } else if (matches.subcommandMatches("boot-history")) |m| {
@@ -831,6 +893,10 @@ pub fn main() !void {
         try runMonitor(try makeCtx(a, matches, m));
     } else if (matches.subcommandMatches("notify")) |m| {
         try runNotify(try makeCtx(a, matches, m), m);
+    } else if (matches.subcommandMatches("list-modules")) |m| {
+        try runListModules(try makeCtx(a, matches, m));
+    } else if (matches.subcommandMatches("list-params")) |m| {
+        try runListParams(try makeCtx(a, matches, m));
     } else if (matches.subcommandMatches("list-namespaces")) |m| {
         try runListNamespaces(try makeCtx(a, matches, m), m);
     } else if (matches.subcommandMatches("ping")) |m| {

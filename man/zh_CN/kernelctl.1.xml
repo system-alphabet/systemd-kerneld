@@ -111,6 +111,12 @@
       </varlistentry>
 
       <varlistentry>
+        <term><command>kexec</command></term>
+        <listitem><para>显示是否已加载 kexec 内核镜像和 kdump 崩溃内核、保留的崩溃内核大小、
+        是否禁用 kexec 加载，以及内核命令行中的 <literal>crashkernel=</literal> 参数。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><command>history</command> <optional><option>--limit=<replaceable>N</replaceable></option></optional></term>
         <listitem><para>显示最近的内核事件。<option>--limit=</option> 选择返回多少事件；
         默认值为 50，值被限制在 1 到 1000 之间。</para></listitem>
@@ -130,7 +136,23 @@
         <literal>reboot_completed</literal>、<literal>microcode_updated</literal>、
         <literal>security_changed</literal>、<literal>health_changed</literal>、
         <literal>kernel_crash</literal>、<literal>kernel_oops</literal>、
-        <literal>hardware_error</literal> 和 <literal>fallback</literal>。</para></listitem>
+        <literal>hardware_error</literal>、<literal>kexec_loaded</literal>、
+        <literal>kexec_unloaded</literal>、<literal>kdump_loaded</literal>、
+        <literal>kdump_unloaded</literal>、<literal>kdump_crash_size_changed</literal>
+        和 <literal>fallback</literal>。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>list-modules</command></term>
+        <listitem><para>列出从 <filename>/proc/modules</filename> 读取的已加载内核模块，
+        包括大小、引用计数、依赖关系、状态以及 sysfs 污点标志。</para></listitem>
+      </varlistentry>
+
+      <varlistentry>
+        <term><command>list-params</command></term>
+        <listitem><para>列出 <filename>/proc/cmdline</filename> 中的内核命令行参数，
+        以及 <filename>/sys/module/<replaceable>NAME</replaceable>/parameters</filename>
+        中的模块参数。</para></listitem>
       </varlistentry>
 
       <varlistentry>

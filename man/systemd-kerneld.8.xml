@@ -103,15 +103,22 @@
     <literal>reboot_completed</literal>, <literal>microcode_updated</literal>,
     <literal>security_changed</literal>, <literal>health_changed</literal>,
     <literal>kernel_crash</literal>, <literal>kernel_oops</literal>,
-    <literal>hardware_error</literal>, and <literal>fallback</literal>.</para>
+    <literal>hardware_error</literal>, <literal>kexec_loaded</literal>,
+    <literal>kexec_unloaded</literal>, <literal>kdump_loaded</literal>,
+    <literal>kdump_unloaded</literal>,
+    <literal>kdump_crash_size_changed</literal>, and
+    <literal>fallback</literal>.</para>
 
     <para>The varlink interface exposes
     <literal>GetState</literal>, <literal>GetRunning</literal>,
     <literal>GetBootTarget</literal>, <literal>GetInstalled</literal>,
     <literal>GetRebootRequired</literal>, <literal>GetHealth</literal>,
     <literal>GetCapabilities</literal>, <literal>GetSecurity</literal>,
-    <literal>GetHistory</literal>, <literal>GetBootHistory</literal>,
-    <literal>Monitor</literal>, <literal>NotifyUsers</literal>, and
+    <literal>GetKexec</literal>, <literal>GetHistory</literal>,
+    <literal>GetBootHistory</literal>,
+    <literal>Monitor</literal>, <literal>NotifyUsers</literal>,
+    <literal>ListModules</literal>, <literal>ListParams</literal>,
+    <literal>ListNamespaces</literal>, <literal>JoinNamespaces</literal>, and
     <literal>Ping</literal>. Use <command>varlinkctl introspect</command> to
     inspect the complete interface.</para>
   </refsect1>

@@ -135,6 +135,9 @@ const Daemon = struct {
     last_reboot_severity: []const u8 = "none",
     last_microcode_status: []const u8 = "compatible",
     last_crash_logged: bool = false,
+    last_kexec_loaded: bool = false,
+    last_crash_loaded: bool = false,
+    last_crash_size: i64 = 0,
     initialized: bool = false,
 };
 
@@ -403,6 +406,44 @@ fn processChanges(d: *Daemon, old: *const Snapshot, new: *Snapshot) void {
         d.last_crash_logged = false;
     }
 
+    if (d.initialized and new.kexec.kexec_loaded != d.last_kexec_loaded) {
+        const loaded = new.kexec.kexec_loaded;
+        emit(d, .{
+            .timestamp_usec = now,
+            .kind = if (loaded) "kexec_loaded" else "kexec_unloaded",
+            .severity = "info",
+            .summary = if (loaded) "A kexec kernel image was loaded." else "The loaded kexec kernel image was unloaded.",
+            .kernel_release = new.state.running.release,
+        });
+    }
+    d.last_kexec_loaded = new.kexec.kexec_loaded;
+
+    if (d.initialized and new.kexec.crash_loaded != d.last_crash_loaded) {
+        const loaded = new.kexec.crash_loaded;
+        emit(d, .{
+            .timestamp_usec = now,
+            .kind = if (loaded) "kdump_loaded" else "kdump_unloaded",
+            .severity = if (loaded) "info" else "warning",
+            .summary = if (loaded) "The kdump crash kernel was loaded." else "The kdump crash kernel was unloaded.",
+            .kernel_release = new.state.running.release,
+        });
+    }
+    d.last_crash_loaded = new.kexec.crash_loaded;
+
+    if (d.initialized and new.kexec.crash_size != d.last_crash_size) {
+        emit(d, .{
+            .timestamp_usec = now,
+            .kind = "kdump_crash_size_changed",
+            .severity = "info",
+            .summary = std.fmt.allocPrint(a, "Crash kernel size changed from {d} to {d} bytes.", .{
+                d.last_crash_size,
+                new.kexec.crash_size,
+            }) catch "Crash kernel size changed.",
+            .kernel_release = new.state.running.release,
+        });
+    }
+    d.last_crash_size = new.kexec.crash_size;
+
     if (d.initialized and new.hardware.ue_count + new.hardware.ce_count + new.hardware.aer_fatal + new.hardware.aer_correctable >
         old.hardware.ue_count + old.hardware.ce_count + old.hardware.aer_fatal + old.hardware.aer_correctable)
     {
@@ -599,6 +640,9 @@ pub fn main() !void {
     daemon.last_reboot_severity = snapshot.state.reboot.severity;
     daemon.last_microcode_status = snapshot.state.microcode;
     daemon.last_crash_logged = snapshot.health.current_boot_crash;
+    daemon.last_kexec_loaded = snapshot.kexec.kexec_loaded;
+    daemon.last_crash_loaded = snapshot.kexec.crash_loaded;
+    daemon.last_crash_size = snapshot.kexec.crash_size;
     daemon.initialized = true;
 
     const listener = socket.listen(a, config.socket_path) catch |err| {
