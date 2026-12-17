@@ -1,0 +1,34 @@
+# Maintainer: systemd-kerneld contributors
+
+pkgname=systemd-kerneld
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Kernel state and lifecycle daemon and varlink client"
+arch=('x86_64')
+url="https://github.com/systemd-kerneld/systemd-kerneld"
+license=('GPL-2.0-only')
+makedepends=('git' 'make' 'libxslt' 'docbook-xsl')
+optdepends=('systemd' 'polkit')
+options=('!lto')
+
+# The project is packaged from the local checkout containing packaging/arch.
+source=(
+    "systemd-kerneld::git+file://${startdir}/../.."
+    "zig-0.14.1.tar.xz::https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz"
+)
+
+# Checksum verification is intentionally skipped.
+sha256sums=('SKIP' 'SKIP')
+
+build() {
+    local zig="${srcdir}/zig-x86_64-linux-0.14.1/zig"
+    cd "${srcdir}/systemd-kerneld"
+    make build ZIG="${zig}" OPTIMIZE=ReleaseFast
+    make -C man
+}
+
+package() {
+    local zig="${srcdir}/zig-x86_64-linux-0.14.1/zig"
+    cd "${srcdir}/systemd-kerneld"
+    make install DESTDIR="${pkgdir}" ZIG="${zig}" OPTIMIZE=ReleaseFast
+}
