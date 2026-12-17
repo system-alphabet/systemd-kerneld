@@ -80,7 +80,8 @@ Probes accept overrides for tests and containers:
 `KERNELD_ROOT`, plus `KERNELD_STATE_DIR`, `KERNELD_SOCKET`, and
 `KERNELD_PROBE_INTERVAL_SEC`.
 
-Configuration is read from `/etc/systemd/kerneld.conf` at startup; a missing
+Configuration is read from `/etc/systemd/kerneld.conf` at startup and reloaded
+on `SIGHUP` (`systemctl reload systemd-kerneld`); a missing
 file is not an error and is never created. `make install` installs the example
 as `/etc/systemd/kerneld.conf`; override the directory with `CONFDIR=`.
 Drop-ins in

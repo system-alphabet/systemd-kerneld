@@ -54,6 +54,11 @@
     commands and allows the daemon to serve several clients from one
     snapshot.</para>
 
+    <para>The daemon reloads <filename>/etc/systemd/kerneld.conf</filename> and
+    its drop-ins when it receives <constant>SIGHUP</constant>, and immediately
+    refreshes its in-memory snapshot. The shipped service unit wires
+    <command>systemctl reload systemd-kerneld</command> to this signal.</para>
+
     <para>The daemon detects the running kernel identity, installed kernel
     images, the next boot target, initramfs status, microcode status, kernel
     health, security settings, capabilities, virtualization, memory, power,
@@ -339,7 +344,8 @@
 
     <para>The shipped <filename>systemd-kerneld.service</filename> unit uses
     <literal>Type=notify</literal>, <literal>NotifyAccess=main</literal>,
-    <literal>WatchdogSec=60</literal>, and
+    <literal>WatchdogSec=60</literal>,
+    <literal>ExecReload=/bin/kill -HUP $MAINPID</literal>, and
     <literal>Restart=on-watchdog</literal>. The
     <filename>systemd-kerneld.socket</filename> unit provides socket
     activation with <literal>SocketMode=0600</literal>.</para>

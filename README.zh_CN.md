@@ -74,7 +74,8 @@ KERNELD_SOCKET=/tmp/kd/io.systemd.Kernel ./zig-out/bin/kernelctl monitor
 `KERNELD_DEV_ROOT`、`KERNELD_ROOT`，以及 `KERNELD_STATE_DIR`、`KERNELD_SOCKET`
 和 `KERNELD_PROBE_INTERVAL_SEC`。
 
-配置在启动时从 `/etc/systemd/kerneld.conf` 读取；文件缺失不是错误，也绝不会被创建。
+配置在启动时及收到 `SIGHUP`（`systemctl reload systemd-kerneld`）时从
+`/etc/systemd/kerneld.conf` 读取；文件缺失不是错误，也绝不会被创建。
 `make install` 会把示例安装为 `/etc/systemd/kerneld.conf`；可用 `CONFDIR=` 覆盖目录。
 `/etc/systemd/kerneld.conf.d/*.conf` 中的 drop-in 会在主文件之后按字典序合并。
 `SYSTEMD_KERNELD_CONFIG` 可为测试和容器覆盖主文件路径，其 drop-in 目录为 `<path>.d`。

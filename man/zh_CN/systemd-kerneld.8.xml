@@ -51,6 +51,10 @@
     <filename>/boot</filename>。这使各命令的回答保持一致，并允许守护进程用一个快照服务
     多个客户端。</para>
 
+    <para>守护进程在收到 <constant>SIGHUP</constant> 时重新加载
+    <filename>/etc/systemd/kerneld.conf</filename> 及其 drop-in，并立即刷新内存快照。
+    随附的服务单元将 <command>systemctl reload systemd-kerneld</command> 接入该信号。</para>
+
     <para>守护进程检测运行内核标识、已安装内核镜像、下一个启动目标、initramfs 状态、
     微码状态、内核健康、安全设置、能力、虚拟化、内存、电源、看门狗状态和启动历史。
     它将这些信号聚合为重启要求，严重程度为 <literal>none</literal>、
@@ -307,7 +311,8 @@
 
     <para>随附的 <filename>systemd-kerneld.service</filename> 单元使用
     <literal>Type=notify</literal>、<literal>NotifyAccess=main</literal>、
-    <literal>WatchdogSec=60</literal> 和
+    <literal>WatchdogSec=60</literal>、
+    <literal>ExecReload=/bin/kill -HUP $MAINPID</literal> 和
     <literal>Restart=on-watchdog</literal>。
     <filename>systemd-kerneld.socket</filename> 单元提供套接字激活，使用
     <literal>SocketMode=0600</literal>。</para>

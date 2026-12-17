@@ -32,12 +32,13 @@
 
     <para>这些文件配置
     <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>。
-    守护进程在启动时读取主文件，然后按字典序合并
+    守护进程在启动时和收到 <constant>SIGHUP</constant> 时读取主文件，然后按字典序合并
     <filename>kerneld.conf.d</filename> 目录中的 drop-in 文件。主文件或 drop-in
     目录缺失不是错误，守护进程也不会创建它们。</para>
 
     <para>对于标量设置，最后读取的值生效。对于列表设置，主文件和所有 drop-in 文件中的值
-    会追加，并删除重复项。配置仅在启动时读取；重启守护进程以应用更改。</para>
+    会追加，并删除重复项。配置在收到 <constant>SIGHUP</constant> 时重新加载；运行
+    <command>systemctl reload systemd-kerneld</command> 可在不重启守护进程的情况下应用更改。</para>
 
     <para>配置仅用于报告。它控制通知传递以及哪些条件被报告为策略违规。它从不更改内核、
     引导加载程序或系统状态。</para>

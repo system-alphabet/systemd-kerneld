@@ -44,6 +44,16 @@ test "varlink round trip, CLI formatting and monitor stream" {
     defer std.fs.cwd().deleteTree(root) catch {};
 
     const socket_path = try std.fs.path.join(a, &.{ root, "io.systemd.Kernel" });
+    const config_path = try std.fs.path.join(a, &.{ root, "kerneld.conf" });
+    try std.fs.cwd().writeFile(.{
+        .sub_path = config_path,
+        .data = "[Require]\nMinimumMicrocodeRevision=9223372036854775807\n",
+    });
+
+    var env = try std.process.getEnvMap(a);
+    defer env.deinit();
+    try env.put("KERNELD_SOCKET", socket_path);
+    try env.put("SYSTEMD_KERNELD_CONFIG", config_path);
 
     var daemon = std.process.Child.init(&.{
         daemon_exe,
@@ -57,6 +67,7 @@ test "varlink round trip, CLI formatting and monitor stream" {
     daemon.stdin_behavior = .Ignore;
     daemon.stdout_behavior = .Ignore;
     daemon.stderr_behavior = .Ignore;
+    daemon.env_map = &env;
     try daemon.spawn();
     var daemon_running = true;
     defer {
@@ -64,10 +75,6 @@ test "varlink round trip, CLI formatting and monitor stream" {
             _ = daemon.kill() catch {};
         }
     }
-
-    var env = try std.process.getEnvMap(a);
-    defer env.deinit();
-    try env.put("KERNELD_SOCKET", socket_path);
 
     var ready = false;
     var attempt: usize = 0;
@@ -94,6 +101,8 @@ test "varlink round trip, CLI formatting and monitor stream" {
     try testing.expect(state.object.get("reboot") != null);
     try testing.expect(state.object.get("health") != null);
     try testing.expect(params.object.get("errors") != null);
+    const initial_violations = state.object.get("policy_violations") orelse return error.InvalidResponse;
+    try testing.expect(initial_violations.array.items.len > 0);
 
     // --plain output is uncolored.
     const plain = try runCli(a, cli_exe, &env, &.{ "status", "--plain" });
@@ -146,6 +155,26 @@ test "varlink round trip, CLI formatting and monitor stream" {
 
     _ = monitor.kill() catch {};
     monitor_running = false;
+
+    // SIGHUP reloads kerneld.conf without stopping the daemon: removing the
+    // policy requirement must clear policy_violations in the refreshed snapshot.
+    try std.fs.cwd().writeFile(.{ .sub_path = config_path, .data = "" });
+    try std.posix.kill(daemon.id, std.posix.SIG.HUP);
+    var violations_after: usize = 1;
+    attempt = 0;
+    while (attempt < 100) : (attempt += 1) {
+        const status_after = try runCli(a, cli_exe, &env, &.{ "status", "--json" });
+        if (exitCode(status_after.term) == 0) {
+            const after_parsed = try std.json.parseFromSlice(std.json.Value, a, status_after.stdout, .{});
+            const after_params = after_parsed.value.object.get("parameters") orelse return error.InvalidResponse;
+            const after_state = after_params.object.get("state") orelse return error.InvalidResponse;
+            const after_violations = after_state.object.get("policy_violations") orelse return error.InvalidResponse;
+            violations_after = after_violations.array.items.len;
+            if (violations_after == 0) break;
+        }
+        std.time.sleep(50 * std.time.ns_per_ms);
+    }
+    try testing.expectEqual(@as(usize, 0), violations_after);
 
     const still_alive = try runCli(a, cli_exe, &env, &.{"ping"});
     try testing.expectEqual(@as(?u8, 0), exitCode(still_alive.term));

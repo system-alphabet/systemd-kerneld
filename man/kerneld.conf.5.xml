@@ -32,15 +32,18 @@
 
     <para>These files configure
     <citerefentry><refentrytitle>systemd-kerneld</refentrytitle><manvolnum>8</manvolnum></citerefentry>.
-    The daemon reads the main file at startup, then merges drop-ins from the
+    The daemon reads the main file at startup and on
+    <constant>SIGHUP</constant>, then merges drop-ins from the
     <filename>kerneld.conf.d</filename> directory in lexicographic order. A
     missing main file or drop-in directory is not an error and is never
     created by the daemon.</para>
 
     <para>For scalar settings, the last value read wins. For list settings,
     values from the main file and all drop-ins are appended and duplicate
-    entries are removed. The configuration is read only at startup; restart
-    the daemon to apply changes.</para>
+    entries are removed. The configuration is reloaded on
+    <constant>SIGHUP</constant>; run
+    <command>systemctl reload systemd-kerneld</command> to apply changes
+    without restarting the daemon.</para>
 
     <para>The configuration is reporting-only. It controls notification
     delivery and which conditions are reported as policy violations. It never

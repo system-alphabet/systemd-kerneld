@@ -125,6 +125,7 @@ const Daemon = struct {
     roots: roots_mod.Roots,
     config: Config,
     server: *server_mod.Server,
+    settings_arena: *std.heap.ArenaAllocator,
     settings: config_mod.Config,
     boot_record: boot_record.Record,
     notify_state: notify_dedup.State,
@@ -552,6 +553,14 @@ fn startupAccounting(d: *Daemon, a: Allocator) !void {
     try boot_record.save(a, d.roots.state_dir, d.boot_record);
 }
 
+fn statusText(buf: []u8, snap: *const Snapshot) []const u8 {
+    return std.fmt.bufPrint(buf, "kernel {s}, reboot {s}, health {s}", .{
+        snap.state.running.release,
+        snap.state.reboot.severity,
+        snap.state.health.level,
+    }) catch "running";
+}
+
 fn refresh(d: *Daemon) void {
     const fresh = snapshot_mod.collect(d.allocator, d.roots, d.settings, .{
         .boot_record = &d.boot_record,
@@ -570,12 +579,24 @@ fn refresh(d: *Daemon) void {
     };
 
     var status_buf: [256]u8 = undefined;
-    const status_text = std.fmt.bufPrint(&status_buf, "kernel {s}, reboot {s}, health {s}", .{
-        fresh.state.running.release,
-        fresh.state.reboot.severity,
-        fresh.state.health.level,
-    }) catch "running";
-    sd_notify.status(status_text);
+    sd_notify.status(statusText(&status_buf, fresh));
+}
+
+/// Reload kerneld.conf and its drop-ins, then refresh the snapshot so policy
+/// violations and notification decisions reflect the new configuration
+/// immediately. Startup-only settings (addresses, interval, logging) are not
+/// changed.
+fn reload(d: *Daemon) void {
+    sd_notify.reloading();
+    log.info("Reloading configuration.", .{});
+
+    _ = d.settings_arena.reset(.retain_capacity);
+    d.settings = config_mod.load(d.settings_arena.allocator());
+    refresh(d);
+
+    var status_buf: [256]u8 = undefined;
+    sd_notify.ready(statusText(&status_buf, d.server.snapshot));
+    log.info("Configuration reloaded.", .{});
 }
 
 fn watchdogInterval() ?u64 {
@@ -614,7 +635,9 @@ pub fn main() !void {
     _ = logging.resolve(a, roots, config.log_level, config.log_target);
     try fs.ensureDir(roots.state_dir);
 
-    const settings = config_mod.load(a);
+    var settings_arena = std.heap.ArenaAllocator.init(gpa);
+    defer settings_arena.deinit();
+    const settings = config_mod.load(settings_arena.allocator());
     const record = boot_record.load(a, roots.state_dir) catch |err| blk: {
         log.warn("Could not load boot.json: {s}.", .{@errorName(err)});
         break :blk boot_record.Record{};
@@ -630,6 +653,7 @@ pub fn main() !void {
         .roots = roots,
         .config = config,
         .server = undefined,
+        .settings_arena = &settings_arena,
         .settings = settings,
         .boot_record = record,
         .notify_state = notify_dedup.load(a, roots.state_dir) catch .{},
@@ -674,12 +698,7 @@ pub fn main() !void {
     defer if (watcher) |*w| w.deinit();
 
     var ready_buf: [256]u8 = undefined;
-    const ready_text = std.fmt.bufPrint(&ready_buf, "kernel {s}, reboot {s}, health {s}", .{
-        snapshot.state.running.release,
-        snapshot.state.reboot.severity,
-        snapshot.state.health.level,
-    }) catch "ready";
-    sd_notify.ready(ready_text);
+    sd_notify.ready(statusText(&ready_buf, snapshot));
 
     const watchdog_usec = watchdogInterval();
     const now0 = std.time.milliTimestamp();
@@ -736,9 +755,23 @@ pub fn main() !void {
         };
 
         if (ready > 0 and poll_fds.items[1].revents & std.posix.POLL.IN != 0) {
-            var info: std.os.linux.signalfd_siginfo = undefined;
-            _ = std.posix.read(signal_fd, std.mem.asBytes(&info)) catch 0;
-            break;
+            var should_stop = false;
+            var reloaded = false;
+            while (true) {
+                var info: std.os.linux.signalfd_siginfo = undefined;
+                const n = std.posix.read(signal_fd, std.mem.asBytes(&info)) catch break;
+                if (n != @sizeOf(std.os.linux.signalfd_siginfo)) break;
+                if (info.signo == std.posix.SIG.HUP) {
+                    reload(&daemon);
+                    reloaded = true;
+                } else {
+                    should_stop = true;
+                }
+            }
+            if (should_stop) break;
+            if (reloaded) {
+                next_probe_ms = std.time.milliTimestamp() + @as(i64, @intCast(config.interval_ms));
+            }
         }
 
         if (watcher) |*w| {

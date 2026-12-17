@@ -99,7 +99,7 @@ the user promptly and let the user decide whether to clean them up.
   backend uses the vendored `journalz` library.
 - All user-facing strings are American English. Never emit a bare `Unknown`;
   probe failures are `DetectionError` variants from `src/systemd-kerneld/state/errors.zig`.
-- Configuration is reporting-only and is read at startup from
+- Configuration is reporting-only and is read at startup and on SIGHUP from
   `/etc/systemd/kerneld.conf` plus `/etc/systemd/kerneld.conf.d/*.conf`
   (lexicographic order, scalar keys last-wins, list keys appended and
   de-duplicated). A missing file is never created. `SYSTEMD_KERNELD_CONFIG`

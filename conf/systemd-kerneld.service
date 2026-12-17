@@ -8,6 +8,7 @@ Before=kernelctl.target
 Type=notify
 NotifyAccess=main
 ExecStart=/usr/lib/systemd/systemd-kerneld
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-watchdog
 WatchdogSec=60
 StateDirectory=systemd-kerneld

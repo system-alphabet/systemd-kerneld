@@ -32,6 +32,10 @@ pub fn ready(status_text: []const u8) void {
     send(message);
 }
 
+pub fn reloading() void {
+    send("RELOADING=1");
+}
+
 pub fn watchdog() void {
     send("WATCHDOG=1");
 }
