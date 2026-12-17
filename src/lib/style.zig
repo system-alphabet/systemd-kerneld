@@ -134,19 +134,25 @@ pub const Painter = struct {
 };
 
 pub fn severityStyle(painter: Painter, a: Allocator, severity: []const u8) ![]const u8 {
+    return severityStyleText(painter, a, severity, severity);
+}
+
+/// Style a display label using the color associated with `severity`, while
+/// keeping the supplied text (for example an uppercased severity name).
+pub fn severityStyleText(painter: Painter, a: Allocator, severity: []const u8, text: []const u8) ![]const u8 {
     if (std.mem.eql(u8, severity, "required") or std.mem.eql(u8, severity, "critical")) {
-        return painter.boldRed(a, severity);
+        return painter.boldRed(a, text);
     }
     if (std.mem.eql(u8, severity, "advised") or std.mem.eql(u8, severity, "warning")) {
-        return painter.boldYellow(a, severity);
+        return painter.boldYellow(a, text);
     }
     if (std.mem.eql(u8, severity, "none") or std.mem.eql(u8, severity, "healthy")) {
-        return painter.dimGreen(a, severity);
+        return painter.dimGreen(a, text);
     }
     if (std.mem.eql(u8, severity, "info")) {
-        return painter.dim(a, severity);
+        return painter.dim(a, text);
     }
-    return painter.yellow(a, severity);
+    return painter.yellow(a, text);
 }
 
 pub fn healthStyle(painter: Painter, a: Allocator, level: []const u8) ![]const u8 {

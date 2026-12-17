@@ -315,16 +315,39 @@ pub fn historyBlock(a: Allocator, painter: style.Painter, events: []const iface.
         return b.done();
     }
     for (events) |event| {
-        const severity = try style.severityStyle(painter, a, event.severity);
+        const label = try std.ascii.allocUpperString(a, event.severity);
         var stamp_buf: [32]u8 = undefined;
         const stamp = time_util.formatUsec(&stamp_buf, event.timestamp_usec);
-        try b.add(try std.fmt.allocPrint(a, "{s} {s} {s} ({s}) {s}\n", .{
-            stamp,
-            severity,
-            event.kind,
-            event.kernel_release,
-            event.summary,
-        }));
+        if (std.ascii.eqlIgnoreCase(event.severity, "error") or std.ascii.eqlIgnoreCase(event.severity, "err")) {
+            const line = try std.fmt.allocPrint(a, "{s} {s} {s} ({s}) {s}", .{
+                stamp,
+                label,
+                event.kind,
+                event.kernel_release,
+                event.summary,
+            });
+            try b.add(try painter.red(a, line));
+            try b.add("\n");
+        } else if (std.ascii.eqlIgnoreCase(event.severity, "warning") or std.ascii.eqlIgnoreCase(event.severity, "warn")) {
+            const line = try std.fmt.allocPrint(a, "{s} {s} {s} ({s}) {s}", .{
+                stamp,
+                label,
+                event.kind,
+                event.kernel_release,
+                event.summary,
+            });
+            try b.add(try painter.yellow(a, line));
+            try b.add("\n");
+        } else {
+            const severity = try style.severityStyleText(painter, a, event.severity, label);
+            try b.add(try std.fmt.allocPrint(a, "{s} {s} {s} ({s}) {s}\n", .{
+                stamp,
+                severity,
+                event.kind,
+                event.kernel_release,
+                event.summary,
+            }));
+        }
     }
     return b.done();
 }
