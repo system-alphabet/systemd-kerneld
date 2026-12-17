@@ -432,8 +432,8 @@ pub fn modulesBlock(a: Allocator, painter: style.Painter, modules: []const iface
     try b.add("\n");
     const header = try std.fmt.allocPrint(a, "  {s}  {s}  {s}  {s}  {s}  {s}\n", .{
         try padRight(a, "NAME", name_w),
-        try padLeft(a, "SIZE", size_w),
         try padLeft(a, "REFCOUNT", refcount_w),
+        try padLeft(a, "SIZE", size_w),
         try padRight(a, "STATE", state_w),
         try padRight(a, "TAINTED", tainted_w),
         "DEPENDENCIES",
@@ -462,8 +462,8 @@ pub fn modulesBlock(a: Allocator, painter: style.Painter, modules: []const iface
         const deps = try painter.dim(a, deps_text);
         try b.add(try std.fmt.allocPrint(a, "  {s}  {s}  {s}  {s}  {s}  {s}\n", .{
             name,
-            size,
             refcount,
+            size,
             state,
             tainted,
             deps,
