@@ -384,36 +384,89 @@ pub fn kexecBlock(a: Allocator, painter: style.Painter, kexec: iface.KexecStatus
     return b.done();
 }
 
+fn padRight(a: Allocator, text: []const u8, width: usize) ![]const u8 {
+    if (text.len >= width) return text;
+    var out: std.ArrayListUnmanaged(u8) = .{};
+    try out.appendSlice(a, text);
+    var i: usize = text.len;
+    while (i < width) : (i += 1) try out.append(a, ' ');
+    return out.items;
+}
+
+fn padLeft(a: Allocator, text: []const u8, width: usize) ![]const u8 {
+    if (text.len >= width) return text;
+    var out: std.ArrayListUnmanaged(u8) = .{};
+    var i: usize = text.len;
+    while (i < width) : (i += 1) try out.append(a, ' ');
+    try out.appendSlice(a, text);
+    return out.items;
+}
+
+fn modulesTaintedText(module: iface.KernelModule) []const u8 {
+    return if (module.tainted) "tainted" else "-";
+}
+
 pub fn modulesBlock(a: Allocator, painter: style.Painter, modules: []const iface.KernelModule) ![]const u8 {
     var b: Builder = .{ .a = a, .painter = painter };
     if (modules.len == 0) {
         try b.add("No loaded kernel modules found.\n");
         return b.done();
     }
+
+    var name_w: usize = "NAME".len;
+    var size_w: usize = "SIZE".len;
+    var refcount_w: usize = "REFCOUNT".len;
+    var state_w: usize = "STATE".len;
+    var tainted_w: usize = "TAINTED".len;
+    for (modules) |module| {
+        if (module.name.len > name_w) name_w = module.name.len;
+        const size_text = try sizeText(a, module.size);
+        if (size_text.len > size_w) size_w = size_text.len;
+        const refcount_text = try std.fmt.allocPrint(a, "{d}", .{module.refcount});
+        if (refcount_text.len > refcount_w) refcount_w = refcount_text.len;
+        if (module.state.len > state_w) state_w = module.state.len;
+        if (modulesTaintedText(module).len > tainted_w) tainted_w = modulesTaintedText(module).len;
+    }
+
     try b.add(try painter.bold(a, "Kernel modules:"));
     try b.add("\n");
+    const header = try std.fmt.allocPrint(a, "  {s}  {s}  {s}  {s}  {s}  {s}\n", .{
+        try padRight(a, "NAME", name_w),
+        try padLeft(a, "SIZE", size_w),
+        try padLeft(a, "REFCOUNT", refcount_w),
+        try padRight(a, "STATE", state_w),
+        try padRight(a, "TAINTED", tainted_w),
+        "DEPENDENCIES",
+    });
+    try b.add(try painter.bold(a, header));
+
     for (modules) |module| {
-        const name = try painter.cyan(a, module.name);
+        const name = try painter.cyan(a, try padRight(a, module.name, name_w));
+        const size = try padLeft(a, try sizeText(a, module.size), size_w);
+        const refcount_text = try std.fmt.allocPrint(a, "{d}", .{module.refcount});
+        const refcount = try padLeft(a, refcount_text, refcount_w);
+        const state_text = try padRight(a, module.state, state_w);
         const state = if (std.mem.eql(u8, module.state, "Live"))
-            try painter.green(a, module.state)
+            try painter.green(a, state_text)
         else
-            try painter.yellow(a, module.state);
+            try painter.yellow(a, state_text);
+        const tainted_text = try padRight(a, modulesTaintedText(module), tainted_w);
+        const tainted = if (module.tainted)
+            try painter.yellow(a, tainted_text)
+        else
+            try painter.dim(a, tainted_text);
         var deps_text: []const u8 = "-";
         if (module.dependencies.len > 0) {
             deps_text = try std.mem.join(a, ",", module.dependencies);
         }
         const deps = try painter.dim(a, deps_text);
-        var suffix: []const u8 = "";
-        if (module.tainted) {
-            suffix = try painter.yellow(a, "  tainted");
-        }
-        try b.add(try std.fmt.allocPrint(a, "  {s:<28} {s:>10}  refcount {d}  {s}  deps: {s}{s}\n", .{
+        try b.add(try std.fmt.allocPrint(a, "  {s}  {s}  {s}  {s}  {s}  {s}\n", .{
             name,
-            try sizeText(a, module.size),
-            module.refcount,
+            size,
+            refcount,
             state,
+            tainted,
             deps,
-            suffix,
         }));
     }
     return b.done();
