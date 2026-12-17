@@ -40,5 +40,6 @@ test {
     _ = @import("systemd-kerneld/notify/wall.zig");
     _ = @import("systemd-kerneld/notify/dedup.zig");
     _ = @import("lib").style;
+    _ = @import("libpager");
     _ = @import("kernelctl/format.zig");
 }

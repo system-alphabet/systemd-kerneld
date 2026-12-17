@@ -130,10 +130,17 @@ kernelctl ping
 
 With the exception of `monitor`, every command accepts `--json` (prints the
 raw varlink response), `--plain` (no color or emoji), `--no-color` (no color),
-`--no-ask-password` (never run through polkit), and `--socket PATH`. `monitor`
-always streams events. Color is also disabled when stdout is not a TTY or
-`NO_COLOR` is set; emoji are disabled for `--plain` and `TERM=dumb`. Styling is
-centralized in `src/lib/style.zig`.
+`--no-pager` (do not start a pager), `--no-ask-password` (never run through
+polkit), and `--socket PATH`. `monitor` always streams events. On an
+interactive terminal, command output is sent through a pager implemented in
+`src/libpager` and modeled on `systemctl`'s pager: `SYSTEMD_PAGER`/`PAGER`
+select the pager (empty or `cat` disables it, and environment-selected pagers
+are honored only when `SYSTEMD_PAGERSECURE` is set), with fallbacks to
+`pager`, `less`, `more`, and a built-in copier; `SYSTEMD_LESS` and
+`SYSTEMD_LESSCHARSET` adjust `less`. `monitor` and `join-namespaces` bypass the
+pager. Color is also disabled when stdout is not a TTY or `NO_COLOR` is set;
+emoji are disabled for `--plain` and `TERM=dumb`. Styling is centralized in
+`src/lib/style.zig`.
 
 `varlinkctl introspect /run/systemd/io.systemd.Kernel` works and lists the
 full interface, including the standard `org.varlink.service` methods.

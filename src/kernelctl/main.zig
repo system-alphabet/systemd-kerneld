@@ -3,6 +3,7 @@ const yazap = @import("yazap");
 const iface = @import("kernelInterface");
 const client_mod = @import("client.zig");
 const style = @import("lib").style;
+const pager = @import("libpager");
 const format = @import("format.zig");
 
 const Allocator = std.mem.Allocator;
@@ -14,9 +15,14 @@ const Options = struct {
     json: bool = false,
     plain: bool = false,
     no_color: bool = false,
+    no_pager: bool = false,
     ask_password: bool = true,
     socket: ?[]const u8 = null,
 };
+
+/// When true the next writeOut() bypasses the pager. Commands whose output
+/// belongs to a child process or is a long-running stream set this.
+var pager_disabled: bool = false;
 
 const Ctx = struct {
     a: Allocator,
@@ -30,6 +36,7 @@ fn addCommon(command: *yazap.Command) !void {
         yazap.Arg.booleanOption("json", null, "Print the raw varlink response JSON."),
         yazap.Arg.booleanOption("plain", null, "Disable color and emoji."),
         yazap.Arg.booleanOption("no-color", null, "Disable color."),
+        yazap.Arg.booleanOption("no-pager", null, "Do not start a pager."),
         yazap.Arg.booleanOption("no-ask-password", null, "Never prompt for a polkit password."),
         yazap.Arg.singleValueOption("socket", null, "Varlink socket path."),
     });
@@ -40,6 +47,7 @@ fn readOptions(matches: yazap.ArgMatches) Options {
         .json = matches.containsArg("json"),
         .plain = matches.containsArg("plain"),
         .no_color = matches.containsArg("no-color"),
+        .no_pager = matches.containsArg("no-pager"),
         .ask_password = !matches.containsArg("no-ask-password"),
         .socket = matches.getSingleValue("socket"),
     };
@@ -52,6 +60,7 @@ fn mergeOptions(global: Options, local: Options) Options {
         .json = global.json or local.json,
         .plain = global.plain or local.plain,
         .no_color = global.no_color or local.no_color,
+        .no_pager = global.no_pager or local.no_pager,
         .ask_password = global.ask_password and local.ask_password,
         .socket = local.socket orelse global.socket,
     };
@@ -77,6 +86,7 @@ fn socketPath(a: Allocator, override: ?[]const u8) ![]const u8 {
 }
 
 fn makeCtxFromOptions(a: Allocator, options: Options) !Ctx {
+    pager_disabled = options.no_pager;
     return .{
         .a = a,
         .options = options,
@@ -200,6 +210,7 @@ fn escalate(ctx: Ctx) noreturn {
 }
 
 fn writeOut(text: []const u8) void {
+    pager.open(.{ .disable = pager_disabled });
     std.io.getStdOut().writeAll(text) catch {};
 }
 
@@ -418,6 +429,7 @@ fn runBootHistory(ctx: Ctx) !void {
 }
 
 fn runMonitor(ctx: Ctx) !void {
+    pager_disabled = true;
     var reconnecting = false;
     while (true) {
         var errno: std.os.linux.E = .SUCCESS;
@@ -635,6 +647,7 @@ fn runListNamespaces(ctx: Ctx, matches: yazap.ArgMatches) !void {
 }
 
 fn runJoinNamespaces(ctx: Ctx, pid: i64, kinds: []const []const u8, command: []const []const u8) !void {
+    pager_disabled = true;
     var client = openClient(ctx);
     defer client.deinit(ctx.a);
     const params = .{ .pid = pid, .kinds = kinds, .command = command };
@@ -719,6 +732,8 @@ fn handleJoinNamespaces(a: Allocator) !bool {
             options.plain = true;
         } else if (std.mem.eql(u8, arg, "--no-color")) {
             options.no_color = true;
+        } else if (std.mem.eql(u8, arg, "--no-pager")) {
+            options.no_pager = true;
         } else if (std.mem.eql(u8, arg, "--no-ask-password")) {
             options.ask_password = false;
         } else if (optionValue(arg, "--socket", null)) |value| {
@@ -779,6 +794,7 @@ fn runPing(ctx: Ctx) !void {
 }
 
 pub fn main() !void {
+    defer pager.close();
     var gpa_state = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa_state.deinit();
     const gpa = gpa_state.allocator();

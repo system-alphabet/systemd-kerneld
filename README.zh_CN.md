@@ -118,8 +118,13 @@ kernelctl ping
 ```
 
 除 `monitor` 外，每个命令都接受 `--json`（打印原始 varlink 响应）、`--plain`
-（无颜色和表情符号）、`--no-color`（无颜色）、`--no-ask-password`（绝不通过
-polkit 运行）和 `--socket PATH`。`monitor` 始终流式输出事件。stdout 不是 TTY 或
+（无颜色和表情符号）、`--no-color`（无颜色）、`--no-pager`（不启动分页器）、
+`--no-ask-password`（绝不通过 polkit 运行）和 `--socket PATH`。`monitor` 始终流式输出事件。
+在交互式终端上，命令输出会通过 `src/libpager` 中仿照 `systemctl` 实现的分页器：
+`SYSTEMD_PAGER`/`PAGER` 选择分页器（为空或 `cat` 时禁用；只有设置
+`SYSTEMD_PAGERSECURE` 时才会使用环境变量指定的分页器），并依次回退到 `pager`、
+`less`、`more` 和内置复制器；`SYSTEMD_LESS` 和 `SYSTEMD_LESSCHARSET` 调整 `less`。
+`monitor` 和 `join-namespaces` 不经过分页器。stdout 不是 TTY 或
 设置了 `NO_COLOR` 时也会禁用颜色；`--plain` 和 `TERM=dumb` 会禁用表情符号。
 样式集中实现在 `src/lib/style.zig`。
 

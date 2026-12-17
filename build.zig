@@ -49,6 +49,10 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    const pager = b.addModule("libpager", .{
+        .root_source_file = b.path("src/libpager/root.zig"),
+    });
+
     const kernel_interface = b.createModule(.{
         .root_source_file = b.path("src/lib/ipc/generated/org.systemd.kerneld.zig"),
     });
@@ -77,6 +81,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     ctl.root_module.addImport("lib", lib);
+    ctl.root_module.addImport("libpager", pager);
     ctl.root_module.addImport("yazap", yazap);
     ctl.root_module.addImport("ansi_term", ansi_term);
     ctl.root_module.addImport("varlink", varlink);
@@ -100,6 +105,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     unit_tests.root_module.addImport("lib", lib);
+    unit_tests.root_module.addImport("libpager", pager);
     unit_tests.root_module.addImport("varlink", varlink);
     unit_tests.root_module.addImport("kernelInterface", kernel_interface);
     unit_tests.root_module.addImport("yazap", yazap);
