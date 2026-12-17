@@ -73,6 +73,32 @@ pub const ServiceContext = struct {
     @"org.systemd.kerneld": Interface,
 };
 
+const status_only_errors = [_]struct { field: []const u8, reason: []const u8 }{
+    .{ .field = "running.signature_status", .reason = "not_supported" },
+    .{ .field = "boot_target", .reason = "bootloader_unrecognized" },
+    .{ .field = "initramfs", .reason = "data_absent" },
+    .{ .field = "microcode.loaded", .reason = "capability_absent" },
+    .{ .field = "capabilities.livepatch", .reason = "capability_absent" },
+    .{ .field = "capabilities.modules.vermagic", .reason = "capability_absent" },
+};
+
+/// These detection notes reflect the environment rather than the command's
+/// subject, so only `status` (GetState) reports them.
+fn nonStatusErrors(a: Allocator, items: []const iface.DetectionError) ![]const iface.DetectionError {
+    var out: std.ArrayListUnmanaged(iface.DetectionError) = .{};
+    for (items) |item| {
+        var status_only = false;
+        for (status_only_errors) |entry| {
+            if (std.mem.eql(u8, item.field, entry.field) and std.mem.eql(u8, item.reason, entry.reason)) {
+                status_only = true;
+                break;
+            }
+        }
+        if (!status_only) try out.append(a, item);
+    }
+    return out.items;
+}
+
 const Interface = struct {
     pub const interface = iface;
     pub const Service = @This();
@@ -92,7 +118,7 @@ const Interface = struct {
         const snapshot = context.server.snapshot;
         try request_context.serializeResponse(.{
             .running = snapshot.state.running,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -126,7 +152,7 @@ const Interface = struct {
         const map = snapshot_mod.capabilityMap(request_context.allocator, snapshot) catch |err| return err;
         try request_context.serializeResponse(.{
             .capabilities = map,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -136,7 +162,7 @@ const Interface = struct {
         const map = snapshot_mod.securityMap(request_context.allocator, snapshot) catch |err| return err;
         try request_context.serializeResponse(.{
             .security = map,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -197,7 +223,7 @@ const Interface = struct {
         const snapshot = context.server.snapshot;
         try request_context.serializeResponse(.{
             .modules = snapshot.modules,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -206,7 +232,7 @@ const Interface = struct {
         const snapshot = context.server.snapshot;
         try request_context.serializeResponse(.{
             .params = snapshot.parameters,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -221,7 +247,7 @@ const Interface = struct {
                 .load_disabled = snapshot.kexec.load_disabled,
                 .crashkernel = snapshot.kexec.crashkernel,
             },
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
@@ -230,7 +256,7 @@ const Interface = struct {
         const snapshot = context.server.snapshot;
         try request_context.serializeResponse(.{
             .namespaces = snapshot.namespaces,
-            .errors = snapshot.errors,
+            .errors = try nonStatusErrors(request_context.allocator, snapshot.errors),
         });
     }
 
