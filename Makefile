@@ -43,7 +43,7 @@ man-pages:
 	$(MAKE) -C man install DESTDIR=$(DESTDIR) MANDIR=$(MANDIR) LANGUAGES="$(LANGUAGES)"
 
 install: build man-pages
-	install -Dm755 zig-out/bin/systemd-kerneld $(DESTDIR)$(LIBDIR)/systemd-kerneld
+	install -Dm755 zig-out/bin/systemd-kerneld $(DESTDIR)$(LIBDIR)/systemd/systemd-kerneld
 	install -Dm755 zig-out/bin/kernelctl $(DESTDIR)$(BINDIR)/kernelctl
 	install -Dm644 conf/systemd-kerneld.service $(DESTDIR)$(UNITDIR)/systemd-kerneld.service
 	install -Dm644 conf/systemd-kerneld.socket $(DESTDIR)$(UNITDIR)/systemd-kerneld.socket
